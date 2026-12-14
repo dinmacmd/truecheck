@@ -1,17 +1,19 @@
 "use client";
 
-import { useId, useRef, useState } from "react";
+import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { CapturedPhoto } from "@/lib/check-flow/store";
 import { loadImage, measureQuality, renderJpeg } from "@/lib/photo/quality";
-import { Button } from "./Button";
-import { Icon } from "./Icon";
+import { FigmaIcon } from "./FigmaIcon";
+
+/* Figma: photo tiles on C-D03 · Guided photos (61:445 photo, 61:487 flagged, 61:529 drop zone, 61:544 skipped) */
 
 interface Props {
-  index: number;
   title: string;
   hint: string;
   required?: boolean;
   photo: CapturedPhoto | undefined;
+  skipped?: boolean;
+  onSkip?: (skipped: boolean) => void;
   onChange: (photo: CapturedPhoto | null) => void;
   /**
    * Called before the camera opens (used for the camera primer). Return false to hold;
@@ -20,22 +22,20 @@ interface Props {
   beforeOpen?: (proceed: () => void) => boolean;
 }
 
-export function CaptureSlot({ index, title, hint, required, photo, onChange, beforeOpen }: Props) {
-  const cameraRef = useRef<HTMLInputElement>(null);
-  const galleryRef = useRef<HTMLInputElement>(null);
+export function CaptureSlot({ title, hint, required, photo, skipped = false, onSkip, onChange, beforeOpen }: Props) {
+  const inputRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
+  const [dragging, setDragging] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const headingId = useId();
 
-  const open = (which: "camera" | "gallery") => {
-    const proceed = () => (which === "camera" ? cameraRef : galleryRef).current?.click();
+  const open = () => {
+    const proceed = () => inputRef.current?.click();
     if (beforeOpen && !beforeOpen(proceed)) return;
     proceed();
   };
 
-  async function handleFile(e: React.ChangeEvent<HTMLInputElement>) {
-    const file = e.target.files?.[0];
-    e.target.value = "";
+  async function handleFile(file: File | undefined) {
     if (!file) return;
     if (!file.type.startsWith("image/")) {
       setError("That file isn't a photo.");
@@ -47,6 +47,7 @@ export function CaptureSlot({ index, title, hint, required, photo, onChange, bef
       const img = await loadImage(file);
       const quality = measureQuality(img);
       onChange({ dataUrl: renderJpeg(img), quality, acceptedAnyway: false, zoom: 1 });
+      onSkip?.(false);
     } catch {
       setError("We couldn't read that photo. Try taking it again.");
     } finally {
@@ -54,81 +55,111 @@ export function CaptureSlot({ index, title, hint, required, photo, onChange, bef
     }
   }
 
-  const flagged = photo && !photo.quality.ok && !photo.acceptedAnyway;
+  function onDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragging(false);
+    void handleFile(e.dataTransfer.files?.[0]);
+  }
+
+  const flagged = !!photo && !photo.quality.ok && !photo.acceptedAnyway;
+  const problem = photo && !photo.quality.ok ? (photo.quality.isDark ? "Too dark" : "Looks blurry") : null;
+
+  let action: ReactNode = null;
+  if (photo) action = <TileAction icon="retake" label="Retake" onClick={open} />;
+  else if (skipped) action = <TileAction icon="plus-16" label="Add" onClick={() => { onSkip?.(false); open(); }} />;
+  else if (!required) action = <TileAction label="Skip" onClick={() => onSkip?.(true)} />;
+  else action = <span className="px-3 text-xs leading-4 text-text-tertiary">Required</span>;
 
   return (
-    <section aria-labelledby={headingId} className="flex flex-col rounded-card bg-bg-surface p-4 shadow-soft">
-      <div className="flex items-baseline justify-between gap-3 px-1">
-        <h3 id={headingId} className="text-base">
-          <span className="label-mono mr-2 text-text-tertiary">{String(index).padStart(2, "0")}</span>
+    <section aria-labelledby={headingId} className="flex flex-col gap-2">
+      {photo ? (
+        <div className="relative h-[170px] overflow-hidden rounded-[14px] bg-bg-inverse">
+          {/* eslint-disable-next-line @next/next/no-img-element -- local data URL preview */}
+          <img src={photo.dataUrl} alt={`Your photo: ${title}`} className="size-full object-cover" />
+          <span
+            className={`absolute top-2 left-2 flex items-center gap-1.5 rounded-full px-2.5 py-1 text-xs leading-4 font-medium ${
+              problem ? "bg-suspicious-bg text-suspicious" : "bg-verified-bg text-verified"
+            }`}
+          >
+            <FigmaIcon name={problem ? "dot-suspicious" : "dot-verified"} size={6} />
+            {problem ? (photo.acceptedAnyway ? `${problem} · kept` : problem) : "Sharp and well lit"}
+          </span>
+        </div>
+      ) : skipped ? (
+        <div className="flex h-[170px] flex-col items-center justify-center gap-1.5 rounded-[14px] border-[1.5px] border-dashed border-border-strong bg-bg-subtle">
+          <FigmaIcon name="minus-22" size={22} />
+          <p className="text-sm leading-5 font-semibold text-text-secondary">Skipped</p>
+          <p className="text-xs leading-4 text-text-secondary">You can add it later</p>
+        </div>
+      ) : (
+        <button
+          type="button"
+          onClick={open}
+          disabled={busy}
+          onDragOver={(e) => {
+            e.preventDefault();
+            setDragging(true);
+          }}
+          onDragLeave={() => setDragging(false)}
+          onDrop={onDrop}
+          className={`flex h-[170px] flex-col items-center justify-center gap-1.5 rounded-[14px] border-2 border-dashed border-brand-secondary px-4 text-center transition ${
+            dragging ? "bg-brand-accent/40" : "bg-brand-tint hover:bg-brand-tint/70"
+          }`}
+        >
+          <FigmaIcon name="upload-22" size={22} />
+          <span className="text-sm leading-5 font-semibold text-text-brand">{busy ? "Checking photo…" : "Drop a photo or browse"}</span>
+          <span className="text-xs leading-4 text-text-secondary">{hint}</span>
+        </button>
+      )}
+
+      <div className="flex min-h-8 items-center justify-between gap-2">
+        <h3 id={headingId} className="font-sans text-sm leading-5 font-semibold tracking-normal text-text-primary">
           {title}
         </h3>
-        <span className="label-mono text-text-tertiary">{required ? "Required" : "Optional"}</span>
-      </div>
-      <p className="mt-1 px-1 text-sm text-text-secondary">{hint}</p>
-
-      <div className="relative mt-3 aspect-[4/3] overflow-hidden rounded-card-sm bg-bg-subtle">
-        {photo ? (
-          // eslint-disable-next-line @next/next/no-img-element -- local data URL preview
-          <img src={photo.dataUrl} alt={`Your photo: ${title}`} className={`size-full object-cover ${flagged ? "opacity-60 blur-[1px]" : ""}`} />
-        ) : (
-          <button
-            type="button"
-            onClick={() => open("camera")}
-            disabled={busy}
-            className="grid size-full place-items-center text-text-tertiary transition hover:bg-brand-tint hover:text-brand-primary"
-          >
-            <span className="flex flex-col items-center gap-2">
-              <Icon name="camera" size={32} />
-              <span className="text-sm font-medium">{busy ? "Checking photo…" : "Take photo"}</span>
-            </span>
-          </button>
-        )}
-        {photo && photo.quality.ok && (
-          <span className="label-mono absolute left-3 top-3 inline-flex items-center gap-1 rounded-full bg-verified-bg px-2.5 py-1 text-verified">
-            <Icon name="check" size={12} strokeWidth={2.6} /> Clear
-          </span>
-        )}
+        {action}
       </div>
 
       {flagged && (
-        <div role="alert" className="mt-3 rounded-card-sm bg-suspicious-bg p-3 text-sm text-suspicious">
-          <p className="font-medium">{photo.quality.isDark ? "This photo is too dark" : "This photo looks blurry"}</p>
-          <p className="mt-0.5 opacity-90">
-            {photo.quality.isDark
-              ? "Move somewhere brighter or turn on a light, then retake it."
-              : "Hold the phone steady, tap the screen to focus on the text, then retake it."}
-          </p>
-          <div className="mt-3 flex flex-wrap gap-2">
-            <Button size="md" variant="primary" onClick={() => open("camera")} icon={<Icon name="refresh" size={16} />}>
-              Retake
-            </Button>
-            <Button size="md" variant="ghost" onClick={() => onChange({ ...photo, acceptedAnyway: true })}>
-              Use anyway
-            </Button>
-          </div>
-        </div>
+        <p role="alert" className="text-xs leading-4 text-suspicious">
+          {photo.quality.isDark
+            ? "Move somewhere brighter or turn on a light, then retake it, or "
+            : "Hold the phone steady and tap to focus on the text, then retake it, or "}
+          <button type="button" onClick={() => onChange({ ...photo, acceptedAnyway: true })} className="font-medium underline underline-offset-2">
+            keep this photo anyway
+          </button>
+          .
+        </p>
+      )}
+      {error && (
+        <p role="alert" className="text-xs leading-4 text-danger-fg">
+          {error}
+        </p>
       )}
 
-      {photo && !flagged && (
-        <div className="mt-3 flex gap-2">
-          <Button variant="secondary" onClick={() => open("camera")} icon={<Icon name="refresh" size={16} />}>
-            Retake
-          </Button>
-          <Button variant="ghost" onClick={() => onChange(null)}>
-            Remove
-          </Button>
-        </div>
-      )}
-      {!photo && (
-        <button type="button" onClick={() => open("gallery")} className="mt-3 self-start px-1 text-sm text-text-secondary underline underline-offset-4 hover:text-text-primary">
-          Choose from gallery instead
-        </button>
-      )}
-      {error && <p role="alert" className="mt-2 px-1 text-sm text-danger">{error}</p>}
-
-      <input ref={cameraRef} type="file" accept="image/*" capture="environment" className="sr-only" tabIndex={-1} onChange={handleFile} aria-hidden="true" />
-      <input ref={galleryRef} type="file" accept="image/*" className="sr-only" tabIndex={-1} onChange={handleFile} aria-hidden="true" />
+      {/* No `capture`: phones offer "Take photo" or "Photo library"; desktops get a file picker. */}
+      <input
+        ref={inputRef}
+        type="file"
+        accept="image/*"
+        className="sr-only"
+        tabIndex={-1}
+        aria-hidden="true"
+        onChange={(e) => {
+          const file = e.target.files?.[0];
+          e.target.value = "";
+          void handleFile(file);
+        }}
+      />
     </section>
+  );
+}
+
+/** Figma: Button, Tertiary, Size S (8:163). */
+function TileAction({ icon, label, onClick }: { icon?: "retake" | "plus-16"; label: string; onClick: () => void }) {
+  return (
+    <button type="button" onClick={onClick} className="flex h-8 items-center gap-2 rounded-full px-3 text-sm leading-5 font-medium text-text-brand hover:bg-bg-subtle">
+      {icon && <FigmaIcon name={icon} size={16} />}
+      {label}
+    </button>
   );
 }

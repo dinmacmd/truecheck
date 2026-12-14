@@ -21,7 +21,10 @@ export const normaliseBatch = (s: string) => s.toUpperCase().replace(/\s+/g, "")
 
 function matchesQuery(p: Product, q: string) {
   const needle = normalise(q);
-  return normalise(`${p.name} ${p.brand}`).includes(needle);
+  if (normalise(`${p.name} ${p.brand}`).includes(needle)) return true;
+  // Home search promises "Product name, barcode or NAFDAC no."
+  if (p.barcode && p.barcode === q.trim()) return true;
+  return !!p.registry && normalise(p.registry.registrationNumber).includes(needle);
 }
 
 /* ------------------------------------------------------------------ memory */
@@ -152,13 +155,20 @@ function supabaseRepo(db: SupabaseClient): Repo {
       return (data as unknown as ProductRow[]).map(toProduct);
     },
     async searchProducts(query) {
-      const q = query.replace(/[%_,()]/g, " ").trim();
+      const q = query.replace(/[%_,()"\\]/g, " ").trim();
       if (!q) return [];
-      const { data, error } = await db
-        .from("products")
-        .select(PRODUCT_SELECT)
-        .or(`name.ilike.%${q}%,brand.ilike.%${q}%`)
+      // Also match an exact barcode, or a registration number (NAFDAC no.) on the registry record.
+      const { data: regs, error: regError } = await db
+        .from("registry_records")
+        .select("product_id")
+        .ilike("registration_number", `%${q}%`)
         .limit(20);
+      if (regError) fail("searchProducts", regError);
+      const ids = (regs ?? []).map((r: { product_id: string }) => r.product_id);
+      const filters = [`name.ilike.%${q}%`, `brand.ilike.%${q}%`];
+      if (/^\d{6,14}$/.test(q)) filters.push(`barcode.eq.${q}`);
+      if (ids.length) filters.push(`id.in.(${ids.map((id) => `"${id}"`).join(",")})`);
+      const { data, error } = await db.from("products").select(PRODUCT_SELECT).or(filters.join(",")).limit(20);
       if (error) fail("searchProducts", error);
       return (data as unknown as ProductRow[]).map(toProduct);
     },

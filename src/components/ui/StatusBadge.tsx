@@ -1,33 +1,40 @@
 import type { Outcome } from "@/lib/domain/outcome";
 import { OUTCOME_COPY } from "@/lib/domain/copy";
-import { Icon, type IconName } from "./Icon";
+import { FigmaIcon, type FigmaIconName } from "./FigmaIcon";
 
-export const OUTCOME_STYLE: Record<Outcome, { fg: string; bg: string; icon: IconName }> = {
-  verified: { fg: "text-verified", bg: "bg-verified-bg", icon: "check" },
-  suspicious: { fg: "text-suspicious", bg: "bg-suspicious-bg", icon: "alert" },
-  unverified: { fg: "text-text-secondary", bg: "bg-bg-subtle", icon: "minus" },
-  inconclusive: { fg: "text-inconclusive", bg: "bg-inconclusive-bg", icon: "question" },
-  confirmed_counterfeit: { fg: "text-white", bg: "bg-danger", icon: "x" },
+/** Figma status colours per outcome (status/*-fg, status/*-bg) and the badge icon. */
+export const OUTCOME_STYLE: Record<Outcome, { fg: string; bg: string; figmaIcon: FigmaIconName }> = {
+  verified: { fg: "text-verified", bg: "bg-verified-bg", figmaIcon: "badge-verified-16" },
+  suspicious: { fg: "text-suspicious", bg: "bg-suspicious-bg", figmaIcon: "badge-suspicious" },
+  unverified: { fg: "text-unverified", bg: "bg-unverified-bg", figmaIcon: "badge-unverified" },
+  inconclusive: { fg: "text-inconclusive", bg: "bg-inconclusive-bg", figmaIcon: "badge-inconclusive-16" },
+  confirmed_counterfeit: { fg: "text-danger-fg", bg: "bg-danger-bg", figmaIcon: "badge-counterfeit-16" },
 };
 
+/**
+ * Figma: Status Badge (8:302). Always icon + label + colour, never colour alone.
+ * "Confirmed counterfeit" is only shown with authoritative confirmation.
+ * Size M: 24px, 12px label. Size L: 32px, 14px label.
+ */
 export function StatusBadge({ outcome, size = "md" }: { outcome: Outcome; size?: "md" | "lg" }) {
   const s = OUTCOME_STYLE[outcome];
+  const lg = size === "lg";
   return (
     <span
-      className={`inline-flex items-center gap-1.5 rounded-full font-medium ${s.fg} ${s.bg} ${
-        size === "lg" ? "px-4 py-2 text-base" : "px-3 py-1 text-sm"
+      className={`inline-flex shrink-0 items-center rounded-full whitespace-nowrap ${s.fg} ${s.bg} ${
+        lg ? "h-8 gap-1.5 px-3 text-sm leading-5 font-semibold" : "h-6 gap-1 px-2 text-xs leading-4 font-medium"
       }`}
     >
-      <Icon name={s.icon} size={size === "lg" ? 18 : 14} strokeWidth={2.2} />
+      <FigmaIcon name={s.figmaIcon} size={lg ? 16 : 14} />
       {OUTCOME_COPY[outcome].label}
     </span>
   );
 }
 
 /** Visible marker for anything not truly connected. Required by the honesty rule. */
-export function SampleLabel({ children = "Sample data" }: { children?: string }) {
+export function SampleLabel({ children = "Sample data", className = "bg-bg-subtle" }: { children?: string; className?: string }) {
   return (
-    <span className="label-mono inline-flex items-center gap-1 rounded-full border border-dashed border-suspicious/40 bg-suspicious-bg px-2.5 py-1 text-suspicious">
+    <span className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-xs leading-4 font-medium whitespace-nowrap text-text-secondary ${className}`}>
       {children}
     </span>
   );

@@ -4,25 +4,25 @@ import type { EvidenceCheck, EvidenceResult, Outcome, OutcomeReason } from "./ou
 export const OUTCOME_COPY: Record<Outcome, { label: string; headline: string; summary: string; nextStep: string }> = {
   verified: {
     label: "Verified",
-    headline: "Matches the genuine packaging",
+    headline: "The packaging matches the manufacturer's reference",
     summary: "The signs we could check match the manufacturer's reference packaging. This lowers the risk, but no photo check is proof.",
     nextStep: "Keep your receipt and check the expiry date before you use it.",
   },
   suspicious: {
     label: "Suspicious",
-    headline: "Some signs don't match",
+    headline: "Some details don't match the original",
     summary: "At least one sign is different from the genuine packaging, or other shoppers have reported this batch. Only the manufacturer or NAFDAC can confirm a counterfeit.",
     nextStep: "Don't use it yet. Report it so the manufacturer can look into it.",
   },
   unverified: {
     label: "Unverified",
-    headline: "We have nothing to compare it with",
+    headline: "We don't have this product on file yet",
     summary: "We don't have reference packaging or a registry record for this product, so we can't say either way.",
     nextStep: "Ask the seller for the NAFDAC number and check it, or buy from an authorised pharmacy or store.",
   },
   inconclusive: {
     label: "Inconclusive",
-    headline: "We couldn't tell from these photos",
+    headline: "We couldn't reach a clear result",
     summary: "The evidence is mixed or the photos weren't clear enough to compare. This is not a sign that the product is fake.",
     nextStep: "Retake the photos in good light, holding the phone steady.",
   },
@@ -53,8 +53,9 @@ export const CHECK_COPY: Record<EvidenceCheck, { label: string; slotHint: string
 };
 
 export const RESULT_COPY: Record<EvidenceResult, string> = {
-  match: "Matches",
-  mismatch: "Different",
-  conflict: "Mixed signs",
-  unavailable: "Not checked",
+  // Figma Evidence Row (9:174): qualitative results only, no percentages.
+  match: "Match",
+  mismatch: "Differs",
+  conflict: "Conflicting",
+  unavailable: "Not available",
 };

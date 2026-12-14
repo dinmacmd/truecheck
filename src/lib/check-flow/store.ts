@@ -2,7 +2,7 @@
 
 import { useSyncExternalStore } from "react";
 import type { CaptureSlotId } from "@/lib/data/types";
-import type { PhotoQuality } from "@/lib/photo/quality";
+import type { CropRect, PhotoQuality } from "@/lib/photo/quality";
 
 /**
  * Check-in-progress state, kept in sessionStorage so a refresh (or the camera app
@@ -14,8 +14,10 @@ export interface CapturedPhoto {
   quality: PhotoQuality;
   /** User accepted a photo the browser flagged as blurry/dark. */
   acceptedAnyway: boolean;
-  /** Centre-zoom crop factor chosen on the review screen. */
+  /** Centre-zoom crop factor (older drafts). Superseded by `crop`. */
   zoom: number;
+  /** Crop rectangle chosen on the review screen (fractions of the photo). */
+  crop?: CropRect;
 }
 
 export interface CheckDraft {

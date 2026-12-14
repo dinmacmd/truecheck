@@ -1,24 +1,30 @@
 import type { ReactNode } from "react";
-import { Icon, type IconName } from "./Icon";
+import { FigmaIcon, type FigmaIconName } from "./FigmaIcon";
 
-type Tone = "info" | "warning" | "danger" | "success";
+/* Figma: Notice (9:235 Neutral, 9:220 Danger, …): icon 20, title in the tone colour, body in text/primary. */
 
-const TONES: Record<Tone, { cls: string; icon: IconName }> = {
-  info: { cls: "bg-brand-tint text-brand-primary", icon: "info" },
-  warning: { cls: "bg-suspicious-bg text-suspicious", icon: "alert" },
-  danger: { cls: "bg-danger-bg text-danger", icon: "alert" },
-  success: { cls: "bg-verified-bg text-verified", icon: "check" },
+type Tone = "neutral" | "info" | "inconclusive" | "warning" | "danger" | "success";
+
+const TONES: Record<Tone, { bg: string; fg: string; icon: FigmaIconName }> = {
+  neutral: { bg: "bg-unverified-bg", fg: "text-unverified", icon: "notice-info-20" },
+  info: { bg: "bg-brand-tint", fg: "text-text-brand", icon: "notice-info-20" },
+  inconclusive: { bg: "bg-inconclusive-bg", fg: "text-inconclusive", icon: "notice-info-20" },
+  warning: { bg: "bg-suspicious-bg", fg: "text-suspicious", icon: "alert-triangle" },
+  danger: { bg: "bg-danger-bg", fg: "text-danger-fg", icon: "notice-x-20" },
+  success: { bg: "bg-verified-bg", fg: "text-verified", icon: "check-circle-15" },
 };
 
 export function Notice({ tone = "info", title, children, action }: { tone?: Tone; title?: string; children?: ReactNode; action?: ReactNode }) {
   const t = TONES[tone];
   return (
-    <div role={tone === "danger" ? "alert" : "status"} className={`flex gap-3 rounded-card-sm p-4 ${t.cls}`}>
-      <Icon name={t.icon} size={20} className="mt-0.5 shrink-0" />
-      <div className="min-w-0 flex-1 text-sm leading-relaxed">
-        {title && <p className="font-medium">{title}</p>}
-        {children && <div className={title ? "mt-0.5 opacity-90" : ""}>{children}</div>}
-        {action && <div className="mt-3">{action}</div>}
+    <div role={tone === "danger" ? "alert" : "status"} className={`flex items-start gap-3 rounded-[14px] px-4 py-3.5 ${t.bg}`}>
+      <span className={t.fg}>
+        <FigmaIcon name={t.icon} size={20} tint />
+      </span>
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-5">
+        {title && <p className={`font-semibold ${t.fg}`}>{title}</p>}
+        {children && <div className="text-text-primary">{children}</div>}
+        {action && <div className="mt-2.5">{action}</div>}
       </div>
     </div>
   );

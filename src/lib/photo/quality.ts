@@ -73,20 +73,50 @@ export function measureQuality(img: CanvasImageSource & { width: number; height:
   return { blurScore: Math.round(blurScore), brightness: Math.round(brightness), isBlurry, isDark, ok: !isBlurry && !isDark };
 }
 
-/**
- * Crop (centre zoom) and downscale to a JPEG data URL small enough to upload.
- * zoom = 1 keeps the full frame; zoom = 2 keeps the central half.
- */
-export function renderJpeg(img: HTMLImageElement, zoom = 1, maxEdge = UPLOAD_MAX_EDGE, quality = 0.82): string {
-  const cropW = img.naturalWidth / zoom;
-  const cropH = img.naturalHeight / zoom;
-  const sx = (img.naturalWidth - cropW) / 2;
-  const sy = (img.naturalHeight - cropH) / 2;
+/** Crop rectangle as fractions (0–1) of the image's width and height. */
+export interface CropRect {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+
+export const FULL_CROP: CropRect = { x: 0, y: 0, w: 1, h: 1 };
+
+/** The crop to use for a photo: its own rectangle, or (older drafts) the centre zoom converted to one. */
+export function photoCrop(p: { crop?: CropRect; zoom?: number }): CropRect {
+  if (p.crop) return p.crop;
+  const z = Math.max(1, p.zoom ?? 1);
+  const side = 1 / z;
+  return { x: (1 - side) / 2, y: (1 - side) / 2, w: side, h: side };
+}
+
+/** Crop and downscale to a JPEG data URL small enough to upload. */
+export function renderJpeg(img: HTMLImageElement, crop: CropRect = FULL_CROP, maxEdge = UPLOAD_MAX_EDGE, quality = 0.82): string {
+  const sx = crop.x * img.naturalWidth;
+  const sy = crop.y * img.naturalHeight;
+  const cropW = crop.w * img.naturalWidth;
+  const cropH = crop.h * img.naturalHeight;
   const scale = Math.min(1, maxEdge / Math.max(cropW, cropH));
   const canvas = document.createElement("canvas");
-  canvas.width = Math.round(cropW * scale);
-  canvas.height = Math.round(cropH * scale);
+  canvas.width = Math.max(1, Math.round(cropW * scale));
+  canvas.height = Math.max(1, Math.round(cropH * scale));
   canvas.getContext("2d")!.drawImage(img, sx, sy, cropW, cropH, 0, 0, canvas.width, canvas.height);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+/** Rotate a JPEG data URL 90° clockwise. */
+export async function rotateDataUrl(dataUrl: string, quality = 0.9): Promise<string> {
+  const img = new Image();
+  img.src = dataUrl;
+  await img.decode();
+  const canvas = document.createElement("canvas");
+  canvas.width = img.naturalHeight;
+  canvas.height = img.naturalWidth;
+  const ctx = canvas.getContext("2d")!;
+  ctx.translate(canvas.width, 0);
+  ctx.rotate(Math.PI / 2);
+  ctx.drawImage(img, 0, 0);
   return canvas.toDataURL("image/jpeg", quality);
 }
 

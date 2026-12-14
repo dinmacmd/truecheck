@@ -1,10 +1,15 @@
-import { BackLink, Eyebrow, Page } from "@/components/layout/AppShell";
+import Link from "next/link";
+import { Page, PageTitle } from "@/components/layout/AppShell";
 import { BarcodeScanner } from "@/components/check/BarcodeScanner";
-import { ProductCard } from "@/components/check/ProductCard";
 import { StartCheckButton } from "@/components/check/StartCheckButton";
-import { ButtonLink } from "@/components/ui/Button";
+import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { Notice } from "@/components/ui/Notice";
+import { ProductThumb } from "@/components/ui/ProductThumb";
+import { SampleLabel } from "@/components/ui/StatusBadge";
 import { getRepo } from "@/lib/data/repo";
+import type { Product } from "@/lib/data/types";
+
+/* Figma: C-D06 · Barcode or QR (62:645, body 62:686). */
 
 // Reads request data (search params / database), so it renders per request.
 export const instant = false;
@@ -12,53 +17,81 @@ export const instant = false;
 export default async function ScanPage({ searchParams }: PageProps<"/scan">) {
   const { code: rawCode } = await searchParams;
   const code = typeof rawCode === "string" ? rawCode.replace(/\D/g, "").slice(0, 14) : "";
-  let product = null;
+  let product: Product | null = null;
   let failed = false;
   if (code.length >= 8) {
     try {
       product = await getRepo().getProductByBarcode(code);
-    } catch (err) {
-      console.error("[scan]", err);
+    } catch {
       failed = true;
     }
   }
 
   return (
-    <Page narrow>
-      <BackLink href="/check" />
-      <div className="mt-4">
-        <Eyebrow>Barcode / QR</Eyebrow>
-        <h1 className="mt-3 text-3xl md:text-4xl">Scan the barcode on the pack</h1>
-        <p className="mt-2 text-text-secondary">A barcode only tells us which product it claims to be. Fakes copy barcodes, so we still need photos.</p>
-      </div>
+    <Page>
+      <PageTitle back={{ href: "/check", label: "Start a check" }} title="Enter a barcode or QR code">
+        Type the numbers under the barcode, or upload a clear photo of it.
+      </PageTitle>
 
-      <div className="mt-8 space-y-4">
-        {code && (
-          <div aria-live="polite" className="space-y-4">
-            {failed && <Notice tone="danger" title="Lookup failed">We couldn&apos;t search right now. Try again, or search by name.</Notice>}
-            {product && (
-              <ProductCard product={product}>
-                <p className="mb-3 text-sm text-text-secondary">
-                  Barcode <span className="font-mono">{code}</span> matches this product.
-                </p>
-                <StartCheckButton productId={product.id} productLabel={`${product.brand} ${product.name}`} label="Check this product" />
-              </ProductCard>
-            )}
-            {!product && !failed && (
-              <div className="rounded-card bg-bg-surface p-6 shadow-soft">
-                <p className="font-display text-lg font-medium tracking-tight">We don&apos;t know barcode <span className="font-mono">{code}</span></p>
-                <p className="mt-1 text-sm text-text-secondary">
-                  That doesn&apos;t mean it&apos;s fake: we only have a few demo products so far. Try searching by name, or check without a product.
-                </p>
-                <div className="mt-4 flex flex-wrap gap-2">
-                  <ButtonLink href="/search" variant="secondary">Search by name</ButtonLink>
-                  <StartCheckButton productId={null} label="Check without a product" />
-                </div>
-              </div>
-            )}
-          </div>
-        )}
-        <BarcodeScanner initialCode={code} />
+      <div className="mt-6 flex flex-col items-start gap-5 lg:flex-row">
+        <div className="w-full min-w-0 flex-1">
+          <BarcodeScanner initialCode={code} />
+        </div>
+
+        <div className="flex w-full flex-col gap-4 lg:w-[420px] lg:shrink-0" aria-live="polite">
+          {code.length >= 8 && (
+            <section className="flex flex-col gap-3 rounded-3xl bg-bg-surface p-6 shadow-elevation-1">
+              {failed ? (
+                <Notice tone="danger" title="We couldn't look that up">
+                  Something went wrong on our side. Try again, or search by name.
+                </Notice>
+              ) : product ? (
+                <>
+                  <div className="flex items-center justify-between gap-2">
+                    <h2 className="text-base leading-6 tracking-[-0.16px]">Code found</h2>
+                    {product.isDemo && <SampleLabel>Sample data</SampleLabel>}
+                  </div>
+                  <div className="flex items-center gap-3.5">
+                    <ProductThumb size={64} />
+                    <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+                      <p className="text-sm leading-5 font-semibold text-text-primary">
+                        {product.name}
+                      </p>
+                      <p className="text-xs leading-4 text-text-secondary">
+                        {product.registry ? `Registered to ${product.registry.holder}` : `Barcode ${code}`}
+                      </p>
+                    </div>
+                  </div>
+                  <Notice tone="inconclusive" title="A matching code is not proof">
+                    Copied packaging can carry a real code. Add photos so we can compare the item itself.
+                  </Notice>
+                  <StartCheckButton productId={product.id} productLabel={`${product.brand} ${product.name}`} label="Add photos to this check" full />
+                </>
+              ) : (
+                <>
+                  <h2 className="text-base leading-6 tracking-[-0.16px]">Code not found</h2>
+                  <p className="text-sm leading-5 text-text-secondary">
+                    We don&apos;t have barcode <span className="font-mono text-text-primary">{code}</span> on file. That alone doesn&apos;t mean it&apos;s fake.
+                  </p>
+                  <StartCheckButton productId={null} label="Continue with photos" full />
+                  <Link href="/search" className="self-center text-sm leading-5 font-semibold text-text-brand hover:underline">
+                    Search by name instead
+                  </Link>
+                </>
+              )}
+            </section>
+          )}
+
+          <section className="flex flex-col gap-2.5 rounded-3xl bg-bg-subtle p-6">
+            <div className="flex items-center gap-2">
+              <FigmaIcon name="help-circle" size={18} />
+              <h2 className="text-base leading-6 tracking-[-0.16px]">If the code isn&apos;t found</h2>
+            </div>
+            <p className="text-sm leading-5 text-text-secondary">
+              We don&apos;t have every product&apos;s codes yet. That alone doesn&apos;t mean it&apos;s fake. Continue with photos and we&apos;ll compare what we can.
+            </p>
+          </section>
+        </div>
       </div>
     </Page>
   );

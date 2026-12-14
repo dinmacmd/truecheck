@@ -27,16 +27,24 @@
   --color-text-primary: #102119;
   --color-text-secondary: #4c5b52;
   --color-text-tertiary: #6e7a71;
+  --color-text-brand: #0f2e22;
 
-  /* Status */
+  /* Borders */
+  --color-border-default: #e2e7d0;
+  --color-border-strong: #c9d2b3;
+
+  /* Status (Figma: status/*) */
   --color-verified: #1e6b3f;
   --color-verified-bg: #e3f2df;
-  --color-suspicious: #8a5300;
+  --color-suspicious: #8a5a12;
   --color-suspicious-bg: #fbf1e1;
+  --color-unverified: #4f5752;
+  --color-unverified-bg: #eef0ee;
   --color-inconclusive: #2f5577;
-  --color-inconclusive-bg: #e6edf4;
+  --color-inconclusive-bg: #e8eff6;
   --color-danger: #c74646;
-  --color-danger-bg: #f9e6e4;
+  --color-danger-fg: #a93636;
+  --color-danger-bg: #fbeaea;
 
   /* Radii */
   --radius-card: 24px;
@@ -45,8 +53,25 @@
   /* Soft green-tinted shadows */
   --shadow-soft: 0 1px 2px rgb(15 46 34 / 0.04), 0 8px 24px -8px rgb(15 46 34 / 0.12);
   --shadow-lift: 0 2px 4px rgb(15 46 34 / 0.05), 0 16px 40px -12px rgb(15 46 34 / 0.18);
+  /* Figma effect styles */
+  --shadow-elevation-1: 0 1px 2px 0 #123c3212, 0 4px 12px -4px #123c320d;
+  --shadow-elevation-2: 0 3px 8px -2px #123c3214, 0 18px 40px -18px #123c3238;
+  --shadow-elevation-3: 0 6px 18px -6px #0b262024, 0 30px 70px -24px #0b26205c;
+  --shadow-glow-forest: 0 6px 16px -8px #123c3273;
+  --shadow-button-secondary: 0 1px 1px #123c3212, 0 4px 6px #123c320d;
 
   --tracking-tight-display: -0.03em;
+
+  /* Analysing: scan line sweeping over the photo (Figma 64:1009) */
+  --animate-scan: scan 2.4s ease-in-out infinite alternate;
+  @keyframes scan {
+    from {
+      transform: translateY(-170px);
+    }
+    to {
+      transform: translateY(210px);
+    }
+  }
 }
 
 @layer base {
@@ -76,6 +101,7 @@
   font-family: var(--font-mono);
   font-size: 0.75rem;
   line-height: 1rem;
-  letter-spacing: 0.06em;
+  font-weight: 500;
+  letter-spacing: 0.4px;
   text-transform: uppercase;
 }

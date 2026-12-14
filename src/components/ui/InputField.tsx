@@ -1,24 +1,37 @@
-import { useId, type ComponentProps } from "react";
+import { useId, type ComponentProps, type ReactNode } from "react";
 
-export function InputField({ label, hint, error, className = "", ...rest }: { label: string; hint?: string; error?: string } & ComponentProps<"input">) {
+/** Figma: Input Field (9:84). 48px tall, 16px text (prevents iOS zoom). Error text explains how to fix it. */
+export function InputField({
+  label,
+  hint,
+  error,
+  icon,
+  className = "",
+  ...rest
+}: { label: string; hint?: string; error?: string; icon?: ReactNode } & ComponentProps<"input">) {
   const id = useId();
   const hintId = `${id}-hint`;
   return (
-    <div className={className}>
-      <label htmlFor={id} className="label-mono text-text-secondary">
+    <div className={`flex flex-col gap-1.5 ${className}`}>
+      <label htmlFor={id} className="text-sm leading-5 font-medium text-text-primary">
         {label}
       </label>
-      <input
-        id={id}
-        aria-invalid={!!error || undefined}
-        aria-describedby={hint || error ? hintId : undefined}
-        className={`mt-2 h-12 w-full rounded-full bg-bg-surface px-5 text-base text-text-primary shadow-soft outline-none placeholder:text-text-tertiary focus-visible:ring-3 focus-visible:ring-brand-secondary ${
-          error ? "ring-2 ring-danger" : ""
+      <div
+        className={`flex h-12 items-center gap-2 rounded-xl border bg-bg-surface px-3.5 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-secondary ${
+          error ? "border-danger" : "border-border-strong"
         }`}
-        {...rest}
-      />
+      >
+        {icon}
+        <input
+          id={id}
+          aria-invalid={!!error || undefined}
+          aria-describedby={hint || error ? hintId : undefined}
+          className="min-w-0 flex-1 bg-transparent text-base leading-6 text-text-primary outline-none placeholder:text-text-tertiary"
+          {...rest}
+        />
+      </div>
       {(error || hint) && (
-        <p id={hintId} className={`mt-2 px-1 text-sm ${error ? "text-danger" : "text-text-tertiary"}`}>
+        <p id={hintId} className={`text-xs leading-4 ${error ? "text-danger-fg" : "text-text-secondary"}`}>
           {error ?? hint}
         </p>
       )}
