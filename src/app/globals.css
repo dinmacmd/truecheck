@@ -1,26 +1,81 @@
 @import "tailwindcss";
 
-:root {
-  --background: #ffffff;
-  --foreground: #171717;
+/*
+ * TrueCheck design tokens (from the Figma file "Truecheck-hackathon-project").
+ * Usage: bg-brand-primary, text-text-secondary, bg-status-verified-bg, etc.
+ */
+@theme {
+  /* Fonts (variables set by next/font in layout.tsx) */
+  --font-sans: var(--font-inter), ui-sans-serif, system-ui, sans-serif;
+  --font-display: var(--font-geist), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, monospace;
+
+  /* Brand */
+  --color-brand-primary: #0f2e22;
+  --color-brand-secondary: #2d8a4e;
+  --color-brand-accent: #c6f24e;
+  --color-brand-tint: #eaf4c6;
+
+  /* Backgrounds */
+  --color-bg-canvas: #f5f7e6;
+  --color-bg-surface: #ffffff;
+  --color-bg-subtle: #edf1d9;
+  --color-bg-inverse: #0c2519;
+  --color-bg-inverse-2: #123a29;
+
+  /* Text */
+  --color-text-primary: #102119;
+  --color-text-secondary: #4c5b52;
+  --color-text-tertiary: #6e7a71;
+
+  /* Status */
+  --color-verified: #1e6b3f;
+  --color-verified-bg: #e3f2df;
+  --color-suspicious: #8a5300;
+  --color-suspicious-bg: #fbf1e1;
+  --color-inconclusive: #2f5577;
+  --color-inconclusive-bg: #e6edf4;
+  --color-danger: #c74646;
+  --color-danger-bg: #f9e6e4;
+
+  /* Radii */
+  --radius-card: 24px;
+  --radius-card-sm: 20px;
+
+  /* Soft green-tinted shadows */
+  --shadow-soft: 0 1px 2px rgb(15 46 34 / 0.04), 0 8px 24px -8px rgb(15 46 34 / 0.12);
+  --shadow-lift: 0 2px 4px rgb(15 46 34 / 0.05), 0 16px 40px -12px rgb(15 46 34 / 0.18);
+
+  --tracking-tight-display: -0.03em;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
-}
-
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
+@layer base {
+  html {
+    -webkit-tap-highlight-color: transparent;
+  }
+  body {
+    background: var(--color-bg-canvas);
+    color: var(--color-text-primary);
+    font-family: var(--font-sans);
+  }
+  h1,
+  h2,
+  h3,
+  h4 {
+    font-family: var(--font-display);
+    font-weight: 500;
+    letter-spacing: var(--tracking-tight-display);
+  }
+  :focus-visible {
+    outline: 3px solid var(--color-brand-secondary);
+    outline-offset: 2px;
   }
 }
 
-body {
-  background: var(--background);
-  color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
+@utility label-mono {
+  font-family: var(--font-mono);
+  font-size: 0.75rem;
+  line-height: 1rem;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
