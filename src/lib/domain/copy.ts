@@ -1,0 +1,60 @@
+import type { EvidenceCheck, EvidenceResult, Outcome, OutcomeReason } from "./outcome";
+
+/** Shopper-facing wording. AI is never presented as proof. */
+export const OUTCOME_COPY: Record<Outcome, { label: string; headline: string; summary: string; nextStep: string }> = {
+  verified: {
+    label: "Verified",
+    headline: "Matches the genuine packaging",
+    summary: "The signs we could check match the manufacturer's reference packaging. This lowers the risk, but no photo check is proof.",
+    nextStep: "Keep your receipt and check the expiry date before you use it.",
+  },
+  suspicious: {
+    label: "Suspicious",
+    headline: "Some signs don't match",
+    summary: "At least one sign is different from the genuine packaging, or other shoppers have reported this batch. Only the manufacturer or NAFDAC can confirm a counterfeit.",
+    nextStep: "Don't use it yet. Report it so the manufacturer can look into it.",
+  },
+  unverified: {
+    label: "Unverified",
+    headline: "We have nothing to compare it with",
+    summary: "We don't have reference packaging or a registry record for this product, so we can't say either way.",
+    nextStep: "Ask the seller for the NAFDAC number and check it, or buy from an authorised pharmacy or store.",
+  },
+  inconclusive: {
+    label: "Inconclusive",
+    headline: "We couldn't tell from these photos",
+    summary: "The evidence is mixed or the photos weren't clear enough to compare. This is not a sign that the product is fake.",
+    nextStep: "Retake the photos in good light, holding the phone steady.",
+  },
+  confirmed_counterfeit: {
+    label: "Confirmed counterfeit",
+    headline: "This batch is confirmed counterfeit",
+    summary: "The manufacturer or NAFDAC has confirmed this batch is counterfeit. This comes from their record, not from our photo check.",
+    nextStep: "Don't use it. Return it to the seller and report where you bought it.",
+  },
+};
+
+export const REASON_COPY: Record<OutcomeReason, string> = {
+  authority_confirmed_counterfeit: "This batch code is on the authority's counterfeit list.",
+  photo_quality_low: "The photos were too blurry or dark to compare reliably.",
+  evidence_mismatch: "At least one sign is clearly different from the genuine packaging.",
+  batch_reported: "Three or more shoppers' reports about this batch have been approved.",
+  no_reference: "No reference packaging and no registry record on file.",
+  evidence_conflict: "Some signs match and others don't.",
+  enough_matches: "Two or more signs match and none are different.",
+  not_enough_evidence: "Not enough signs were visible to compare.",
+};
+
+export const CHECK_COPY: Record<EvidenceCheck, { label: string; slotHint: string }> = {
+  logo_print: { label: "Logo and print", slotHint: "Front of pack" },
+  batch_code: { label: "Batch code", slotHint: "Batch / expiry panel" },
+  seal: { label: "Seal", slotHint: "Seal or tamper strip" },
+  barcode: { label: "Barcode", slotHint: "Barcode" },
+};
+
+export const RESULT_COPY: Record<EvidenceResult, string> = {
+  match: "Matches",
+  mismatch: "Different",
+  conflict: "Mixed signs",
+  unavailable: "Not checked",
+};
