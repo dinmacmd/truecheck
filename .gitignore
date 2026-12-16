@@ -40,3 +40,12 @@ yarn-error.log*
 # typescript
 *.tsbuildinfo
 next-env.d.ts
+
+# NAFDAC Greenbook snapshot: imported into Supabase, never committed (NAFDAC holds the rights)
+/data/greenbook/
+
+# Barcode decoder, copied from node_modules by postinstall
+/public/zxing/
+
+# NAFDAC public alerts snapshot: imported into Supabase, never committed (NAFDAC holds the rights)
+/data/nafdac-alerts/

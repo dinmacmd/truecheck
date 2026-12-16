@@ -26,6 +26,8 @@ export interface CheckDraft {
   batchCode: string;
   photos: Partial<Record<CaptureSlotId, CapturedPhoto>>;
   cameraPrimerSeen: boolean;
+  /** The check these photos were last sent for. Reports about that check can reuse them. */
+  lastCheckId?: string | null;
 }
 
 const KEY = "truecheck:draft:v1";
@@ -71,7 +73,8 @@ export const draftStore = {
       const photos = { ...d.photos };
       if (photo) photos[slot] = photo;
       else delete photos[slot];
-      return { photos };
+      // Changed photos no longer match the check they were sent for.
+      return { photos, lastCheckId: null };
     });
   },
   /** Start a fresh check, optionally for a known product. Keeps the primer flag. */

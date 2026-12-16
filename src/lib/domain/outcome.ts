@@ -5,8 +5,16 @@
  * Kept free of imports so it can be unit-tested with `node --test` directly.
  */
 
-export const EVIDENCE_CHECKS = ["logo_print", "batch_code", "seal", "barcode"] as const;
+export const EVIDENCE_CHECKS = ["logo_print", "batch_code", "seal", "registration", "barcode"] as const;
 export type EvidenceCheck = (typeof EVIDENCE_CHECKS)[number];
+
+/**
+ * The photo comparison is the main evidence: only these checks can add up to "Verified".
+ * "registration" (NAFDAC Greenbook lookup) and "barcode" (GS1 number checks) are supporting checks,
+ * because a valid registration number or barcode can be copied onto a fake pack.
+ */
+export const PHOTO_CHECKS = ["logo_print", "batch_code", "seal"] as const satisfies readonly EvidenceCheck[];
+export const isPhotoCheck = (check: EvidenceCheck) => (PHOTO_CHECKS as readonly string[]).includes(check);
 
 export const EVIDENCE_RESULTS = ["match", "mismatch", "conflict", "unavailable"] as const;
 export type EvidenceResult = (typeof EVIDENCE_RESULTS)[number];
@@ -16,6 +24,12 @@ export interface EvidenceItem {
   result: EvidenceResult;
   /** Plain-language explanation shown to the shopper. */
   detail: string;
+  /** Overrides the generic result word, e.g. "Registered" or "Valid number". */
+  label?: string;
+  /** Where the data came from, e.g. "NAFDAC Greenbook, snapshot 14 Dec 2026". */
+  source?: string;
+  /** A place the shopper can look this up themselves, e.g. Verified by GS1. */
+  link?: { href: string; label: string };
 }
 
 export type Outcome =
@@ -39,8 +53,6 @@ export interface OutcomeInput {
   evidence: EvidenceItem[];
   /** Reference packaging photos exist for this product. */
   hasReference: boolean;
-  /** A registry record (e.g. NAFDAC sample table) exists for this product. */
-  hasRegistryRecord: boolean;
   /** Photo quality acceptable (browser checks + model's own assessment). */
   photoQualityOk: boolean;
   /** Approved community reports for this product's batch. */
@@ -63,9 +75,12 @@ export const SUSPICIOUS_REPORT_THRESHOLD = 3;
 export const VERIFIED_MIN_MATCHES = 2;
 
 export function decideOutcome(input: OutcomeInput): OutcomeDecision {
-  const count = (r: EvidenceResult) => input.evidence.filter((e) => e.result === r).length;
+  const photo = input.evidence.filter((e) => isPhotoCheck(e.check));
+  const count = (r: EvidenceResult) => photo.filter((e) => e.result === r).length;
   const matches = count("match");
-  const mismatches = count("mismatch");
+  // A registration number that belongs to a different product is a warning sign in its own right.
+  const registrationMismatch = input.evidence.some((e) => e.check === "registration" && e.result === "mismatch");
+  const mismatches = count("mismatch") + (registrationMismatch ? 1 : 0);
   const conflicts = count("conflict");
   const base = { matches, mismatches, conflicts };
 
@@ -83,7 +98,8 @@ export function decideOutcome(input: OutcomeInput): OutcomeDecision {
   if (input.approvedReportsForBatch >= SUSPICIOUS_REPORT_THRESHOLD) {
     return { ...base, outcome: "suspicious", reason: "batch_reported" };
   }
-  if (!input.hasReference && !input.hasRegistryRecord) {
+  // Without reference packaging there is nothing to compare the photos with, registered or not.
+  if (!input.hasReference) {
     return { ...base, outcome: "unverified", reason: "no_reference" };
   }
   if (conflicts > 0) {

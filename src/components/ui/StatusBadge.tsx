@@ -21,7 +21,7 @@ export function StatusBadge({ outcome, size = "md" }: { outcome: Outcome; size?:
   const lg = size === "lg";
   return (
     <span
-      className={`inline-flex shrink-0 items-center rounded-full whitespace-nowrap ${s.fg} ${s.bg} ${
+      className={`inline-flex w-fit shrink-0 items-center rounded-full whitespace-nowrap ${s.fg} ${s.bg} ${
         lg ? "h-8 gap-1.5 px-3 text-sm leading-5 font-semibold" : "h-6 gap-1 px-2 text-xs leading-4 font-medium"
       }`}
     >

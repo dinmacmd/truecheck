@@ -4,7 +4,7 @@ import { decideOutcome, type EvidenceItem, type OutcomeInput } from "./outcome.t
 
 const ev = (...results: EvidenceItem["result"][]): EvidenceItem[] =>
   results.map((result, i) => ({
-    check: (["logo_print", "batch_code", "seal", "barcode"] as const)[i],
+    check: (["logo_print", "batch_code", "seal", "registration", "barcode"] as const)[i],
     result,
     detail: "",
   }));
@@ -12,7 +12,6 @@ const ev = (...results: EvidenceItem["result"][]): EvidenceItem[] =>
 const base: OutcomeInput = {
   evidence: ev("match", "match", "unavailable", "unavailable"),
   hasReference: true,
-  hasRegistryRecord: true,
   photoQualityOk: true,
   approvedReportsForBatch: 0,
   authorityConfirmedCounterfeit: false,
@@ -28,13 +27,14 @@ test("not verified with only one match", () => {
   assert.equal(d.reason, "not_enough_evidence");
 });
 
-test("not verified without reference packaging, even with matches", () => {
+test("unverified without reference packaging, even with matches", () => {
   const d = decideOutcome({ ...base, hasReference: false });
-  assert.equal(d.outcome, "inconclusive");
+  assert.equal(d.outcome, "unverified");
+  assert.equal(d.reason, "no_reference");
 });
 
 test("suspicious: any mismatch beats matches", () => {
-  const d = decideOutcome({ ...base, evidence: ev("match", "match", "match", "mismatch") });
+  const d = decideOutcome({ ...base, evidence: ev("match", "match", "mismatch", "unavailable") });
   assert.equal(d.outcome, "suspicious");
   assert.equal(d.reason, "evidence_mismatch");
 });
@@ -49,9 +49,21 @@ test("two approved reports is not enough", () => {
   assert.equal(decideOutcome({ ...base, approvedReportsForBatch: 2 }).outcome, "verified");
 });
 
-test("unverified: no reference and no registry record", () => {
-  const d = decideOutcome({ ...base, hasReference: false, hasRegistryRecord: false });
-  assert.equal(d.outcome, "unverified");
+test("supporting checks alone never make a product verified", () => {
+  const d = decideOutcome({ ...base, evidence: ev("match", "unavailable", "unavailable", "match", "match") });
+  assert.equal(d.outcome, "inconclusive");
+  assert.equal(d.matches, 1);
+});
+
+test("suspicious: registration number belongs to a different product", () => {
+  const d = decideOutcome({ ...base, evidence: ev("match", "match", "match", "mismatch", "match") });
+  assert.equal(d.outcome, "suspicious");
+  assert.equal(d.reason, "evidence_mismatch");
+});
+
+test("an unreadable or odd barcode does not block a photo match", () => {
+  const d = decideOutcome({ ...base, evidence: ev("match", "match", "unavailable", "unavailable", "conflict") });
+  assert.equal(d.outcome, "verified");
 });
 
 test("inconclusive: conflicting evidence", () => {
@@ -68,6 +80,6 @@ test("inconclusive: low photo quality overrides everything except authority", ()
 
 test("confirmed counterfeit only from authority flag", () => {
   assert.equal(decideOutcome({ ...base, authorityConfirmedCounterfeit: true }).outcome, "confirmed_counterfeit");
-  const allMismatch = decideOutcome({ ...base, evidence: ev("mismatch", "mismatch", "mismatch", "mismatch") });
+  const allMismatch = decideOutcome({ ...base, evidence: ev("mismatch", "mismatch", "mismatch", "mismatch", "mismatch") });
   assert.notEqual(allMismatch.outcome, "confirmed_counterfeit");
 });

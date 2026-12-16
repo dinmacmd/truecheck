@@ -9,16 +9,25 @@
     "lint": "eslint",
     "test": "node --test \"src/**/*.test.ts\"",
     "typecheck": "tsc --noEmit",
-    "seed": "node --env-file=.env.local scripts/seed.ts"
+    "greenbook:fetch": "node scripts/fetch-greenbook.ts",
+    "greenbook:import": "node --env-file=.env.local scripts/import-greenbook.ts",
+    "references:upload": "node --env-file=.env.local scripts/upload-references.ts",
+    "postinstall": "node scripts/copy-zxing-wasm.mjs",
+    "alerts:fetch": "node scripts/fetch-nafdac-alerts.ts",
+    "alerts:import": "node --env-file=.env.local scripts/import-nafdac-alerts.ts",
+    "admin:grant": "node --env-file=.env.local scripts/grant-admin.ts"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.20.0",
+    "@supabase/ssr": "^0.12.7",
     "@supabase/supabase-js": "^2.120.0",
+    "lucide-react": "^1.93.0",
     "next": "16.5.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "server-only": "^0.0.1",
-    "zod": "^4.6.7"
+    "zod": "^4.6.7",
+    "zxing-wasm": "^3.1.9"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",

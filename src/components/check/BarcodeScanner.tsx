@@ -1,25 +1,15 @@
 "use client";
 
 import { useRouter } from "next/navigation";
-import { useRef, useState, useSyncExternalStore } from "react";
+import { useRef, useState } from "react";
 import { Button } from "@/components/ui/Button";
 import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { InputField } from "@/components/ui/InputField";
-import { loadImage } from "@/lib/photo/quality";
+import { decodeBarcode } from "@/lib/photo/barcode";
 
-/* Figma: C-D06 · Barcode or QR (62:645) · left card (62:697). */
+/* Figma: C-D06 · Barcode or QR (62:645) · left card (62:697). Reading from a photo comes first: typing is optional. */
 
-// BarcodeDetector is not in TypeScript's DOM lib yet.
-interface DetectedBarcode { rawValue: string }
-interface BarcodeDetectorLike { detect(source: ImageBitmapSource): Promise<DetectedBarcode[]> }
-type BarcodeDetectorCtor = new (opts?: { formats?: string[] }) => BarcodeDetectorLike;
-
-const getDetector = (): BarcodeDetectorCtor | null =>
-  (globalThis as unknown as { BarcodeDetector?: BarcodeDetectorCtor }).BarcodeDetector ?? null;
-
-const noopSubscribe = () => () => {};
-
-/** Bar widths and gaps of the Figma barcode illustration (62:714), in px. */
+/** Bar widths and positions of the Figma barcode illustration (62:714), in px. */
 const BARS = [2, 1, 2, 1, 2, 1, 2, 2, 3, 2, 1, 3, 1, 3, 2, 3, 1, 2, 2, 1, 2, 1, 1, 2, 2, 3, 1, 2];
 const BAR_X = [8, 12, 14, 18, 22, 26, 30, 33, 36, 40, 44, 46, 52, 55, 59, 63, 67, 71, 74, 77, 81, 85, 89, 93, 96, 100, 105, 107];
 
@@ -28,32 +18,29 @@ export function BarcodeScanner({ initialCode }: { initialCode: string }) {
   const inputRef = useRef<HTMLInputElement>(null);
   const [manual, setManual] = useState(initialCode);
   const [status, setStatus] = useState<string | null>(null);
-  const supported = useSyncExternalStore(noopSubscribe, () => getDetector() !== null, () => true);
+  const [reading, setReading] = useState(false);
 
   const go = (code: string) => router.push(`/scan?code=${encodeURIComponent(code)}`, { scroll: false });
 
   async function handleFile(file: File | undefined) {
-    const Detector = getDetector();
-    if (!file || !Detector) return;
-    setStatus("Reading the code…");
+    if (!file) return;
+    setReading(true);
+    setStatus("Reading the code on your device…");
     try {
-      const img = await loadImage(file);
-      const found = await new Detector({ formats: ["ean_13", "ean_8", "upc_a", "upc_e", "qr_code", "code_128"] }).detect(img);
-      const value = found[0]?.rawValue;
-      if (!value) {
-        setStatus("We couldn't find a code in that photo. Get closer, keep it flat, or type the digits above.");
-        return;
-      }
-      const digits = value.replace(/\D/g, "");
-      if (digits.length >= 8 && digits.length <= 14) {
+      const { gtin, raw } = await decodeBarcode(file);
+      if (gtin) {
         setStatus(null);
-        setManual(digits);
-        go(digits);
+        setManual(gtin);
+        go(gtin);
+      } else if (raw.length) {
+        setStatus(`That code (“${raw[0].slice(0, 40)}”) isn't a product barcode. Try the barcode with numbers under it.`);
       } else {
-        setStatus(`That code (“${value.slice(0, 40)}”) isn't a product barcode. Type the digits under the barcode instead.`);
+        setStatus("We couldn't find a barcode in that photo. Get closer, keep the barcode flat and in focus, and try again.");
       }
     } catch {
-      setStatus("Something went wrong reading the photo. Type the digits above instead.");
+      setStatus("Something went wrong reading the photo. Try another photo.");
+    } finally {
+      setReading(false);
     }
   }
 
@@ -61,32 +48,11 @@ export function BarcodeScanner({ initialCode }: { initialCode: string }) {
   const manualError = manual && (manualDigits.length < 8 || manualDigits.length > 14) ? "Barcodes have 8 to 14 digits. Check you typed them all." : undefined;
 
   return (
-    <form
-      className="flex flex-col gap-[18px] rounded-3xl bg-bg-surface p-6 shadow-elevation-1 md:p-7"
-      onSubmit={(e) => {
-        e.preventDefault();
-        if (!manualError && manualDigits) go(manualDigits);
-      }}
-    >
-      <InputField
-        label="Barcode number"
-        inputMode="numeric"
-        autoComplete="off"
-        placeholder="6 150000 012345"
-        value={manual}
-        onChange={(e) => setManual(e.target.value)}
-        hint="8 to 14 digits. Usually printed under the bars."
-        error={manualError}
-        icon={<FigmaIcon name="barcode-18" size={18} />}
-      />
-
-      <p className="text-sm leading-5 font-medium text-text-tertiary">or</p>
-
+    <div className="flex flex-col gap-[18px] rounded-3xl bg-bg-surface p-6 shadow-elevation-1 md:p-7">
       <div
         className="flex flex-wrap items-center gap-4 rounded-[18px] border-[1.5px] border-dashed border-border-strong bg-bg-subtle p-5"
-        onDragOver={(e) => supported && e.preventDefault()}
+        onDragOver={(e) => e.preventDefault()}
         onDrop={(e) => {
-          if (!supported) return;
           e.preventDefault();
           void handleFile(e.dataTransfer.files[0]);
         }}
@@ -97,13 +63,11 @@ export function BarcodeScanner({ initialCode }: { initialCode: string }) {
           ))}
         </div>
         <div className="flex min-w-40 flex-1 flex-col gap-1">
-          <p className="text-sm leading-5 font-semibold text-text-primary">Upload a photo of the barcode or QR</p>
-          <p className="text-xs leading-4 text-text-secondary">
-            {supported ? "We read the code on your device." : "Your browser can't read codes from photos. Type the digits above instead."}
-          </p>
+          <p className="text-sm leading-5 font-semibold text-text-primary">Photograph or upload the barcode</p>
+          <p className="text-xs leading-4 text-text-secondary">We read the code on your device. Nothing is uploaded.</p>
         </div>
-        <Button type="button" variant="secondary" disabled={!supported} onClick={() => inputRef.current?.click()} icon={<FigmaIcon name="upload" size={18} />}>
-          Browse
+        <Button type="button" variant="secondary" disabled={reading} onClick={() => inputRef.current?.click()} icon={<FigmaIcon name="upload" size={18} />}>
+          {reading ? "Reading…" : "Browse"}
         </Button>
         <input
           ref={inputRef}
@@ -126,9 +90,30 @@ export function BarcodeScanner({ initialCode }: { initialCode: string }) {
         </p>
       )}
 
-      <Button type="submit" size="lg" full disabled={!manualDigits || !!manualError} icon={<FigmaIcon name="search-20-white" size={20} />}>
-        Look up code
-      </Button>
-    </form>
+      <p className="text-sm leading-5 font-medium text-text-tertiary">or, if the photo won&apos;t read</p>
+
+      <form
+        className="flex flex-col gap-[18px]"
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (!manualError && manualDigits) go(manualDigits);
+        }}
+      >
+        <InputField
+          label="Type the barcode number (optional)"
+          inputMode="numeric"
+          autoComplete="off"
+          placeholder="6 150000 012345"
+          value={manual}
+          onChange={(e) => setManual(e.target.value)}
+          hint="8 to 14 digits, printed under the bars."
+          error={manualError}
+          icon={<FigmaIcon name="barcode-18" size={18} />}
+        />
+        <Button type="submit" variant="secondary" size="lg" full disabled={!manualDigits || !!manualError} icon={<FigmaIcon name="search-18" size={18} />}>
+          Check this number
+        </Button>
+      </form>
+    </div>
   );
 }

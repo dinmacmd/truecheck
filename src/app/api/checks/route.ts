@@ -1,7 +1,12 @@
 import { z } from "zod";
 import { AnalysisUnavailableError, comparePhotos, loadReferenceBlocks, MODEL } from "@/lib/ai/compare";
+import { extractNrn, productId, snapshotLabel } from "@/lib/data/greenbook";
+import { getProfile, getSessionUser } from "@/lib/auth";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
 import { decideOutcome } from "@/lib/domain/outcome";
+import { barcodeEvidence, registrationEvidence } from "@/lib/domain/supporting";
+import { adminClient, isSupabaseConfigured } from "@/lib/supabase/server";
+import { dispatchWebhooks } from "@/lib/webhooks";
 
 export const maxDuration = 120;
 
@@ -15,6 +20,12 @@ const Body = z.object({
     .trim()
     .max(40)
     .regex(/^[A-Za-z0-9\-/ .]*$/, "Batch code has unexpected characters")
+    .nullable()
+    .optional(),
+  /** Barcode digits decoded on the shopper's device from the barcode photo, if any. */
+  barcode: z
+    .string()
+    .regex(/^\d{8,14}$/, "Barcode must be 8 to 14 digits")
     .nullable()
     .optional(),
   /** Browser checks flagged at least one photo as blurry/dark and the user continued anyway. */
@@ -52,44 +63,70 @@ export async function POST(request: Request) {
   const repo = getRepo();
 
   try {
-    const product = body.productId ? await repo.getProduct(body.productId) : null;
-    if (body.productId && !product) return problem(404, "product_not_found", "We couldn't find that product.");
+    const selected = body.productId ? await repo.getProduct(body.productId) : null;
+    if (body.productId && !selected) return problem(404, "product_not_found", "We couldn't find that product.");
 
-    const references = await loadReferenceBlocks(product);
-    const comparison = await comparePhotos({ product, photos: body.photos, references });
+    const references = await loadReferenceBlocks(selected);
+    const comparison = await comparePhotos({ product: selected, photos: body.photos, references });
+
+    // Supporting evidence, worked out by code from what was read off the pack.
+    const snapshot = await repo.getSnapshot();
+    const nrnRead = comparison.nafdacNumberRead ? (extractNrn(comparison.nafdacNumberRead) ?? comparison.nafdacNumberRead) : null;
+    const found = nrnRead && snapshot ? await repo.findRegistrations(nrnRead) : [];
+    const registration = registrationEvidence({ selected: selected?.registration ?? null, read: nrnRead, found, snapshot });
+    const barcode = barcodeEvidence({
+      digits: body.barcode ?? comparison.barcodeDigitsRead,
+      readOnDevice: !!body.barcode,
+    });
+    const evidence = [...comparison.evidence, registration, barcode];
+
+    // No product picked: name the check after the registration printed on the pack, if we found one.
+    const product = selected ?? (found[0] ? await repo.getProduct(productId(found[0].greenbookId)) : null);
 
     const rawBatch = body.batchCode || comparison.batchCodeRead;
     const batch = rawBatch ? normaliseBatch(rawBatch) : null;
-    const registry = product?.registry ?? null;
-    const authorityConfirmedCounterfeit =
-      !!registry && !!batch && registry.confirmedCounterfeitBatches.map(normaliseBatch).includes(batch);
-    const approvedReportsForBatch = product && batch ? await repo.countApprovedReports(product.id, batch) : 0;
+    const [approvedReportsForBatch, confirmedCounterfeit] =
+      product && batch
+        ? await Promise.all([repo.countApprovedReports(product.id, batch), repo.isConfirmedCounterfeit(product.id, batch)])
+        : [0, false];
     const photoQualityOk = comparison.photoQualityOk && !body.clientQualityWarning;
 
     const decision = decideOutcome({
-      evidence: comparison.evidence,
+      evidence,
       hasReference: references.length > 0,
-      hasRegistryRecord: registry !== null,
       photoQualityOk,
       approvedReportsForBatch,
-      authorityConfirmedCounterfeit,
+      // Only a verified manufacturer's confirmation for this exact batch can set this, never the AI.
+      authorityConfirmedCounterfeit: confirmedCounterfeit,
     });
+
+    // Signed-in people who keep a history get the check in History; everyone else stays anonymous.
+    const user = await getSessionUser();
+    const keepHistory = user ? ((await getProfile())?.saveHistory ?? true) : false;
 
     const check = await repo.createCheck({
       productId: product?.id ?? null,
-      productName: product ? `${product.brand} ${product.name}` : "Unlisted product",
+      productName: product ? product.name : "Unlisted product",
       batchCode: batch,
       outcome: decision.outcome,
       reason: decision.reason,
-      evidence: comparison.evidence,
+      evidence,
       photoQualityOk,
       photoQualityNote: body.clientQualityWarning
         ? `${comparison.photoQualityNote} Your phone flagged at least one photo as blurry or dark.`.trim()
         : comparison.photoQualityNote,
       approvedReportsForBatch,
-      usedSampleData: registry?.isSample ?? false,
+      registrySource: snapshot ? snapshotLabel(snapshot) : null,
       model: MODEL,
+      userId: keepHistory && user ? user.id : null,
     });
+
+    // Tell the product's (verified) company about suspicious results, after the response is sent.
+    if (check.outcome === "suspicious" && check.productId && isSupabaseConfigured()) {
+      const { data: owner } = await adminClient().from("products").select("company_id, companies(status)").eq("id", check.productId).maybeSingle();
+      const verified = (owner?.companies as unknown as { status: string } | null)?.status === "verified";
+      if (verified) dispatchWebhooks(owner?.company_id, "check.suspicious", { check_id: check.id, product_id: check.productId, batch: check.batchCode, outcome: check.outcome, reason: check.reason, created: check.createdAt });
+    }
 
     return Response.json({ id: check.id, outcome: check.outcome }, { status: 201 });
   } catch (err) {

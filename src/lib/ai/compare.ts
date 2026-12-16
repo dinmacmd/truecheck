@@ -4,12 +4,7 @@ import path from "node:path";
 import Anthropic from "@anthropic-ai/sdk";
 import { betaZodOutputFormat } from "@anthropic-ai/sdk/helpers/beta/zod";
 import { z } from "zod";
-import {
-  EVIDENCE_CHECKS,
-  EVIDENCE_RESULTS,
-  type EvidenceCheck,
-  type EvidenceItem,
-} from "@/lib/domain/outcome";
+import { EVIDENCE_RESULTS, PHOTO_CHECKS, type EvidenceCheck, type EvidenceItem } from "@/lib/domain/outcome";
 import type { CaptureSlotId, Product } from "@/lib/data/types";
 
 export const MODEL = "claude-opus-5-5";
@@ -25,9 +20,11 @@ const ModelOutput = z.object({
   photo_quality: z.enum(["ok", "poor"]),
   photo_quality_note: z.string(),
   batch_code_read: z.string().nullable(),
+  nafdac_number_read: z.string().nullable(),
+  barcode_digits_read: z.string().nullable(),
   evidence: z.array(
     z.object({
-      check: z.enum(EVIDENCE_CHECKS),
+      check: z.enum(PHOTO_CHECKS),
       result: z.enum(EVIDENCE_RESULTS),
       detail: z.string(),
     }),
@@ -39,6 +36,9 @@ export interface ComparisonResult {
   photoQualityOk: boolean;
   photoQualityNote: string;
   batchCodeRead: string | null;
+  nafdacNumberRead: string | null;
+  barcodeDigitsRead: string | null;
+  /** The three photo checks, in a fixed order. */
   evidence: EvidenceItem[];
 }
 
@@ -48,11 +48,15 @@ const SYSTEM_PROMPT = `You are the evidence reader for TrueCheck, a product-safe
 
 You compare a shopper's photos of a product with the manufacturer's reference packaging photos and report what you can actually see. You never decide whether a product is genuine or fake. Code outside you makes that call from your evidence, so be precise and conservative.
 
-Report exactly one evidence item for each of these four checks:
-- logo_print: logo, wordmark, fonts, colours, print sharpness and alignment on the front of the pack.
-- batch_code: whether a batch/lot code is present and printed in the same format, position and method as the reference, and whether it is one of the known batches when a list is given.
+Report exactly one evidence item for each of these three checks:
+- logo_print: logo, wordmark, fonts, colours, print sharpness and alignment on the front of the pack, and whether the product name, strength and form match the registered details you are given.
+- batch_code: whether a batch/lot code is present and printed in the same format, position and method as the reference.
 - seal: tamper seal, shrink-wrap, sticker or blister foil, compared with the reference.
-- barcode: whether a barcode is visible and its digits match the expected barcode.
+
+Also transcribe, without judging them:
+- nafdac_number_read: the NAFDAC registration number printed on the pack (often after "NAFDAC Reg. No."), e.g. "A4-1234", or null if you can't read one.
+- barcode_digits_read: the digits printed under the barcode, digits only, or null if there is no readable barcode.
+Separate code checks the registration number against the NAFDAC register and the barcode against GS1 rules.
 
 For each check pick one result:
 - match: clearly visible in the shopper's photo and consistent with the reference.
@@ -61,7 +65,7 @@ For each check pick one result:
 - unavailable: not visible, not photographed, too blurry, or there is no reference to compare with.
 
 Rules:
-- If there are no reference photos for a check, use "unavailable" for it, unless a known batch list or expected barcode lets you compare that check.
+- If there are no reference photos for a check, use "unavailable" for it. The one exception: logo_print may be "mismatch" when the printed product name, strength or form clearly differs from the registered details.
 - Small differences from lighting, angle or camera are not mismatches.
 - Do not call something a mismatch unless you could point to the difference.
 - photo_quality is "poor" only if the shopper's photos are too blurry, dark or cropped to compare at all.
@@ -111,8 +115,8 @@ export async function comparePhotos(args: {
   content.push({
     type: "text",
     text: product
-      ? `Product the shopper selected: ${product.brand}, ${product.name}.\nPackaging notes from the manufacturer: ${product.packagingNotes}\nExpected barcode: ${product.barcode ?? "unknown"}\nKnown batches (sample registry data): ${product.registry?.knownBatches.join(", ") || "none on file"}`
-      : "The shopper did not pick a product from our catalogue. There is no reference packaging.",
+      ? `Product the shopper selected, as registered with NAFDAC: ${product.name}, registration number ${product.registration.nrn}.\nRegistered details: ${product.packagingNotes || "none"}`
+      : "The shopper did not pick a product. There is no reference packaging and no registered details to compare with.",
   });
 
   if (references.length > 0) {
@@ -130,7 +134,7 @@ export async function comparePhotos(args: {
     content.push({ type: "text", text: `Shopper: ${SLOT_LABEL[p.slot]}` });
     content.push({ type: "image", source: { type: "base64", media_type: p.mediaType, data: p.data } });
   }
-  content.push({ type: "text", text: "Report the four evidence items now." });
+  content.push({ type: "text", text: "Report the three evidence items and the two transcriptions now." });
 
   let response;
   try {
@@ -161,13 +165,15 @@ export async function comparePhotos(args: {
 export function normaliseOutput(out: ModelOutput): ComparisonResult {
   const byCheck = new Map<EvidenceCheck, EvidenceItem>();
   for (const item of out.evidence) if (!byCheck.has(item.check)) byCheck.set(item.check, item);
-  const evidence = EVIDENCE_CHECKS.map(
+  const evidence = PHOTO_CHECKS.map(
     (check) => byCheck.get(check) ?? { check, result: "unavailable" as const, detail: "This wasn't checked." },
   );
   return {
     photoQualityOk: out.photo_quality === "ok",
     photoQualityNote: out.photo_quality_note,
     batchCodeRead: out.batch_code_read?.trim() || null,
+    nafdacNumberRead: out.nafdac_number_read?.trim() || null,
+    barcodeDigitsRead: out.barcode_digits_read?.replace(/\D/g, "") || null,
     evidence,
   };
 }

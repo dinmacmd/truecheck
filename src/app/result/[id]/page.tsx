@@ -6,10 +6,13 @@ import { buttonClasses } from "@/components/ui/Button";
 import { EvidenceRow } from "@/components/ui/EvidenceRow";
 import { FigmaIcon, type FigmaIconName } from "@/components/ui/FigmaIcon";
 import { Notice } from "@/components/ui/Notice";
-import { SampleLabel, StatusBadge } from "@/components/ui/StatusBadge";
-import { getRepo } from "@/lib/data/repo";
+import { StatusBadge } from "@/components/ui/StatusBadge";
+import { Flag } from "lucide-react";
+import { AlertKindBadge } from "@/components/alerts/AlertCard";
+import { alertSourceLabel, findAlertsFor, formatAlertDate } from "@/lib/data/alerts";
+import { getRepo, normaliseBatch } from "@/lib/data/repo";
 import { OUTCOME_COPY, REASON_COPY } from "@/lib/domain/copy";
-import type { Outcome } from "@/lib/domain/outcome";
+import { isPhotoCheck, type Outcome } from "@/lib/domain/outcome";
 
 /* Figma: C-D09–C-D13 · Result — Verified / Suspicious / Unverified / Inconclusive / Counterfeit (64:1063 …) */
 
@@ -108,6 +111,7 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
   const check = await repo.getCheck(id);
   if (!check) notFound();
   const product = check.productId ? await repo.getProduct(check.productId) : null;
+  const alerts = await findAlertsFor({ nrn: product?.registration.nrn ?? null, batch: check.batchCode, productId: check.productId });
 
   const copy = OUTCOME_COPY[check.outcome];
   const view = VIEW[check.outcome];
@@ -115,7 +119,8 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
   const checkedAt = new Date(check.createdAt).toLocaleString("en-GB", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit", timeZone: "Africa/Lagos" });
   const ref = check.id.slice(0, 8).toUpperCase();
 
-  const compared = check.evidence.filter((e) => e.result !== "unavailable");
+  // The bar only counts the packaging comparison: registration and barcode checks support it but can be copied.
+  const compared = check.evidence.filter((e) => isPhotoCheck(e.check) && e.result !== "unavailable");
   const matches = compared.filter((e) => e.result === "match").length;
   const firstEvidence = check.evidence[0];
 
@@ -123,7 +128,7 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
     <Page>
       <div className="flex flex-col gap-6 pt-6">
         <nav aria-label="Breadcrumb" className="flex flex-wrap items-center gap-1.5 text-sm leading-5 font-medium">
-          <Link href="/" className="flex items-center gap-1.5 text-text-secondary hover:text-text-primary">
+          <Link href="/app" className="flex items-center gap-1.5 text-text-secondary hover:text-text-primary">
             <FigmaIcon name="arrow-left" size={14} /> Home
           </Link>
           <span className="text-text-tertiary">
@@ -135,7 +140,7 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
           <div className="flex min-w-0 flex-1 flex-col items-start gap-3.5">
             <div className="flex flex-wrap items-center gap-2.5">
               <StatusBadge outcome={check.outcome} size="lg" />
-              {check.usedSampleData && <SampleLabel className="bg-bg-surface">Sample registry data</SampleLabel>}
+
             </div>
             <h1
               id="result-headline"
@@ -149,7 +154,7 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
               <div className="flex w-full max-w-[520px] flex-col gap-2 pt-2">
                 <div className="flex items-start justify-between text-text-primary">
                   <p className="text-sm leading-5 font-semibold">
-                    {matches} of {compared.length} signs match
+                    {matches} of {compared.length} packaging signs match
                   </p>
                   <p className="font-mono text-[13px] leading-[18px] font-medium">
                     {matches} / {compared.length}
@@ -158,7 +163,7 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
                 <div className="h-2 overflow-hidden rounded-full bg-white/70" role="presentation">
                   <div className={`h-2 rounded-[4px] ${view.bar}`} style={{ width: `${(matches / compared.length) * 100}%` }} />
                 </div>
-                <p className="text-xs leading-4 text-text-secondary">The signs we could compare. It is not proof on its own.</p>
+                <p className="text-xs leading-4 text-text-secondary">The packaging signs we could compare. It is not proof on its own.</p>
               </div>
             )}
 
@@ -227,19 +232,50 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
               {view.notice.body}
             </Notice>
 
+            {alerts.length > 0 && (
+              <section aria-labelledby="alerts-for" className="flex flex-col gap-3 rounded-[24px] bg-bg-surface p-6 shadow-elevation-1">
+                <h2 id="alerts-for" className="text-lg leading-[26px] tracking-[-0.3px] text-text-primary">
+                  Safety alerts for this product
+                </h2>
+                <ul className="flex flex-col gap-2">
+                  {alerts.slice(0, 3).map((a) => (
+                    <li key={a.id}>
+                      <Link href={`/alerts/${a.id}`} className="flex flex-col gap-1.5 rounded-2xl bg-bg-subtle p-3.5 hover:bg-brand-tint">
+                        <span className="flex flex-wrap items-center gap-2">
+                          <AlertKindBadge kind={a.kind} />
+                          {check.batchCode && a.batchCodes.includes(normaliseBatch(check.batchCode)) && (
+                            <span className="text-xs leading-4 font-semibold text-danger-fg">Names your batch</span>
+                          )}
+                        </span>
+                        <span className="text-sm leading-5 font-medium text-text-primary">{a.title}</span>
+                        <span className="text-xs leading-4 text-text-secondary">
+                          {formatAlertDate(a.publishedAt)} · {alertSourceLabel(a)}
+                        </span>
+                      </Link>
+                    </li>
+                  ))}
+                </ul>
+                <p className="text-xs leading-4 text-text-secondary">Matched by NAFDAC number or product. Read the alert to see if it covers your pack.</p>
+              </section>
+            )}
+
             <div className="flex flex-col gap-1.5 p-1 text-xs leading-4 text-text-tertiary">
               <p>
-                Checked against: {product?.referenceImages.length ? `reference packaging${product.isDemo ? " (demo data)" : ""}` : "no reference packaging"}
-                {check.usedSampleData ? ", registry record (sample data)" : ""}
-                {check.batchCode ? `, ${check.approvedReportsForBatch} approved report${check.approvedReportsForBatch === 1 ? "" : "s"} for this batch (sample data)` : ""}
+                Checked against: {product?.referenceImages.length ? "reference packaging" : "no reference packaging"}
+                {check.registrySource ? `, ${check.registrySource}` : ""}
+                {check.batchCode ? `, ${check.approvedReportsForBatch} approved report${check.approvedReportsForBatch === 1 ? "" : "s"} for this batch` : ""}
               </p>
               <p>Read by {check.model} · decided by fixed rules</p>
             </div>
 
-            <div className="flex gap-2">
+            <div className="flex flex-wrap gap-2">
               <Link href={`/result/${check.id}/share`} className={buttonClasses({ variant: "secondary", size: "md" })}>
                 <FigmaIcon name="share-18" size={18} />
                 Share result
+              </Link>
+              <Link href={`/reports/new?check=${check.id}`} className={buttonClasses({ variant: check.outcome === "verified" ? "ghost" : "secondary", size: "md" })}>
+                <Flag size={16} aria-hidden />
+                Report this product
               </Link>
             </div>
           </aside>

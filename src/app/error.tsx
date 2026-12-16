@@ -10,7 +10,7 @@ export default function ErrorPage({ reset }: { error: Error & { digest?: string 
       <p className="mt-2 text-text-secondary">This is usually temporary. Your checks are safe.</p>
       <div className="mt-6 flex justify-center gap-2">
         <Button onClick={reset}>Try again</Button>
-        <ButtonLink href="/" variant="secondary">Home</ButtonLink>
+        <ButtonLink href="/app" variant="secondary">Home</ButtonLink>
       </div>
     </main>
   );
