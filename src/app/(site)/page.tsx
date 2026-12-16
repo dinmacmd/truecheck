@@ -115,16 +115,16 @@ export default function LandingPage() {
       <SiteHeader />
       <main>
         {/* Hero (Figma 42:53) */}
-        <section className="mx-auto grid w-full max-w-[1280px] items-center gap-12 px-5 pt-10 pb-16 md:px-10 lg:grid-cols-[1fr_1fr] lg:pt-16 lg:pb-24">
-          <div className="flex flex-col gap-7">
+        <section className="mx-auto grid w-full max-w-[1280px] grid-cols-1 items-center gap-12 px-5 pt-10 pb-16 md:px-10 lg:grid-cols-[1fr_1fr] lg:pt-16 lg:pb-24">
+          <div className="flex min-w-0 flex-col gap-7">
             <Link
               href="/how-it-works"
-              className="inline-flex w-fit items-center gap-2 rounded-full bg-bg-surface py-1.5 pr-3 pl-1.5 text-sm leading-5 font-medium text-text-primary shadow-elevation-1 hover:shadow-elevation-2"
+              className="inline-flex w-fit max-w-full items-center gap-2 rounded-full bg-bg-surface py-1.5 pr-3 pl-1.5 text-sm leading-5 font-medium text-text-primary shadow-elevation-1 hover:shadow-elevation-2"
             >
               <span className="label-mono rounded-full bg-bg-inverse px-2 py-0.5 text-brand-accent">Guide</span>
               How a check works, step by step <ArrowRight size={14} aria-hidden />
             </Link>
-            <h1 className="text-[44px] leading-[48px] tracking-[-2.2px] text-text-primary md:text-[64px] md:leading-[68px] md:tracking-[-3.2px]">
+            <h1 className="text-[38px] leading-[42px] tracking-[-1.8px] text-text-primary sm:text-[44px] sm:leading-[48px] sm:tracking-[-2.2px] md:text-[64px] md:leading-[68px] md:tracking-[-3.2px]">
               The trust check for{" "}
               <RotatingPhrase phrases={["skincare you buy", "medicines you take", "crops you grow", "food you serve"]} />
             </h1>

@@ -20,8 +20,8 @@ const CATEGORIES: { id: Category; label: string; icon: FigmaIconName; note?: str
   { id: "food", label: "Food & drinks", icon: "package" },
   { id: "electronics", label: "Electronics", icon: "smartphone" },
   { id: "fashion", label: "Fashion & accessories", icon: "layers" },
-  // AgriScan (Phase 5) diagnoses crops; a packaging check doesn't apply, so this waits for it.
-  { id: "crop", label: "Crop or plant", icon: "sprout-18", note: "AgriScan coming soon", disabled: true },
+  // A packaging check doesn't apply to crops: this opens AgriScan instead.
+  { id: "crop", label: "Crop or plant", icon: "sprout-18", note: "Opens AgriScan" },
   { id: "agro", label: "Fertiliser or agro-input", icon: "package" },
   { id: "other", label: "Something else", icon: "help-circle" },
 ];
@@ -42,9 +42,12 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
   const [category, setCategory] = useState<Category>(product ? fromRegistryCategory(product.category) : "skincare");
   const [method, setMethod] = useState<Method>("photos");
   const current = METHODS.find((m) => m.id === method)!;
+  const crop = category === "crop";
 
   function onContinue() {
-    if (method === "photos") {
+    if (crop) {
+      router.push("/agriscan");
+    } else if (method === "photos") {
       draftStore.reset(product?.id ?? null, product?.name ?? null);
       router.push("/check/photos");
     } else if (method === "barcode") {
@@ -84,6 +87,14 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
         </div>
       </section>
 
+      {crop ? (
+        <section className="flex flex-col gap-2 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1 md:p-7">
+          <h2 className="text-2xl leading-[30px] tracking-[-0.7px] text-text-primary">AgriScan</h2>
+          <p className="text-sm leading-5 text-text-secondary">
+            Take photos of the affected leaves. AgriScan suggests what might be wrong and what to do next. It&apos;s a guide, not a diagnosis.
+          </p>
+        </section>
+      ) : (
       <section className="flex flex-col gap-3 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1 md:p-7">
         <h2 id="method-label" className="text-2xl leading-[30px] tracking-[-0.7px] text-text-primary">How do you want to check it?</h2>
         <div role="radiogroup" aria-labelledby="method-label" className="grid grid-cols-2 gap-3 md:grid-cols-4">
@@ -107,6 +118,7 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
           ))}
         </div>
       </section>
+      )}
 
       <div className="flex justify-end gap-3">
         <Link href="/app" className={buttonClasses({ variant: "secondary", size: "lg" })}>
@@ -114,7 +126,7 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
         </Link>
         <button type="submit" className={buttonClasses({ variant: "primary", size: "lg" })}>
           <FigmaIcon name="arrow-right-20-white" size={20} />
-          {current.cta}
+          {crop ? "Continue to AgriScan" : current.cta}
         </button>
       </div>
     </form>

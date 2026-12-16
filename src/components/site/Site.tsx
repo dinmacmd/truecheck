@@ -99,29 +99,52 @@ export function ExampleTag({ children = "Example", inverse = false }: { children
 
 /** Search box that starts a check: a GET form to /search, plus a camera shortcut to the photo flow. */
 export function CheckSearchBar({ variant = "light", id = "hero-search" }: { variant?: "light" | "cta"; id?: string }) {
+  // Phones (Figma 47:285): a card with the field on top and the buttons below. From 640px: one pill-shaped row.
   return (
-    <form action="/search" role="search" className="flex h-[60px] w-full max-w-[520px] items-center gap-2 rounded-full bg-bg-surface py-2 pr-2 pl-5 shadow-elevation-2">
-      <Search size={18} aria-hidden className="shrink-0 text-text-tertiary" />
-      <label htmlFor={id} className="sr-only">
-        Product name or NAFDAC number
-      </label>
-      <input
-        id={id}
-        name="q"
-        type="search"
-        required
-        maxLength={80}
-        placeholder="Product name or NAFDAC no."
-        className="min-w-0 flex-1 bg-transparent text-base leading-6 text-text-primary outline-none placeholder:text-text-tertiary"
-      />
-      {variant === "light" && (
-        <Link href="/check" aria-label="Check with photos instead" className="grid size-11 shrink-0 place-items-center rounded-full bg-bg-subtle text-text-primary hover:bg-border-default">
-          <CameraGlyph />
-        </Link>
-      )}
-      <button type="submit" className={`${buttonClasses({ variant: variant === "cta" ? "accent" : "primary", size: "lg" })} shrink-0`}>
-        Check now
-      </button>
+    <form
+      action="/search"
+      role="search"
+      className="flex w-full max-w-[520px] flex-col gap-2 rounded-[28px] bg-bg-surface p-2 shadow-elevation-2 sm:h-[60px] sm:flex-row sm:items-center sm:rounded-full sm:pl-5"
+    >
+      <div className="flex h-12 min-w-0 items-center gap-2 px-3 sm:h-auto sm:flex-1 sm:px-0">
+        <Search size={18} aria-hidden className="shrink-0 text-text-tertiary" />
+        <label htmlFor={id} className="sr-only">
+          Product name or NAFDAC number
+        </label>
+        <input
+          id={id}
+          name="q"
+          type="search"
+          required
+          maxLength={80}
+          placeholder="Product name or NAFDAC no."
+          className="w-full min-w-0 flex-1 bg-transparent text-base leading-6 text-text-primary outline-none placeholder:text-text-tertiary"
+        />
+      </div>
+      <div className="flex gap-2 sm:shrink-0">
+        {variant === "light" && (
+          <Link
+            href="/check"
+            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand-primary px-5 text-sm leading-5 font-semibold text-white shadow-glow-forest hover:bg-bg-inverse-2 sm:size-11 sm:flex-none sm:bg-bg-subtle sm:px-0 sm:text-text-primary sm:shadow-none sm:hover:bg-border-default"
+          >
+            <CameraGlyph />
+            <span className="sm:sr-only">Take photos</span>
+          </Link>
+        )}
+        {variant === "light" ? (
+          <button
+            type="submit"
+            className={`${buttonClasses({ variant: "secondary", size: "lg" })} sm:border-transparent sm:bg-brand-primary sm:text-white sm:shadow-glow-forest sm:hover:bg-bg-inverse-2`}
+          >
+            <span className="sm:hidden">Check</span>
+            <span className="hidden sm:inline">Check now</span>
+          </button>
+        ) : (
+          <button type="submit" className={`${buttonClasses({ variant: "accent", size: "lg" })} flex-1 sm:flex-none`}>
+            Check now
+          </button>
+        )}
+      </div>
     </form>
   );
 }
