@@ -16,7 +16,8 @@ type Method = "photos" | "barcode" | "search" | "receipt";
 const CATEGORIES: { id: Category; label: string; icon: FigmaIconName; note?: string; disabled?: boolean }[] = [
   { id: "skincare", label: "Skincare & cosmetics", icon: "logo-mark" },
   // Medicines are also checked against the NAFDAC register (Greenbook snapshot), from the number on the pack.
-  { id: "medicine", label: "Medicine", icon: "pill-18", note: "Includes NAFDAC register check" },
+  // Medicines go to MedSight: the NAFDAC register, expiry and recall check.
+  { id: "medicine", label: "Medicine", icon: "pill-18", note: "Opens MedSight" },
   { id: "food", label: "Food & drinks", icon: "package" },
   { id: "electronics", label: "Electronics", icon: "smartphone" },
   { id: "fashion", label: "Fashion & accessories", icon: "layers" },
@@ -43,10 +44,13 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
   const [method, setMethod] = useState<Method>("photos");
   const current = METHODS.find((m) => m.id === method)!;
   const crop = category === "crop";
+  const medicine = category === "medicine";
 
   function onContinue() {
     if (crop) {
       router.push("/agriscan");
+    } else if (medicine) {
+      router.push(product ? `/medsight?q=${encodeURIComponent(product.name)}` : "/medsight");
     } else if (method === "photos") {
       draftStore.reset(product?.id ?? null, product?.name ?? null);
       router.push("/check/photos");
@@ -94,6 +98,13 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
             Take photos of the affected leaves. AgriScan suggests what might be wrong and what to do next. It&apos;s a guide, not a diagnosis.
           </p>
         </section>
+      ) : medicine ? (
+        <section className="flex flex-col gap-2 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1 md:p-7">
+          <h2 className="text-2xl leading-[30px] tracking-[-0.7px] text-text-primary">MedSight</h2>
+          <p className="text-sm leading-5 text-text-secondary">
+            Type the name or NAFDAC number, or scan the pack. MedSight checks the NAFDAC register, the expiry date and recall alerts.
+          </p>
+        </section>
       ) : (
       <section className="flex flex-col gap-3 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1 md:p-7">
         <h2 id="method-label" className="text-2xl leading-[30px] tracking-[-0.7px] text-text-primary">How do you want to check it?</h2>
@@ -126,7 +137,7 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
         </Link>
         <button type="submit" className={buttonClasses({ variant: "primary", size: "lg" })}>
           <FigmaIcon name="arrow-right-20-white" size={20} />
-          {crop ? "Continue to AgriScan" : current.cta}
+          {crop ? "Continue to AgriScan" : medicine ? "Continue to MedSight" : current.cta}
         </button>
       </div>
     </form>

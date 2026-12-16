@@ -27,7 +27,7 @@ export default function MedSightPage({ searchParams }: PageProps<"/medsight">) {
           <p className="text-base leading-6 text-text-secondary">See if it&apos;s registered with NAFDAC, still in date, and not named in a recall or alert.</p>
         </div>
 
-        <div className="grid items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
+        <div className="grid grid-cols-1 items-start gap-6 lg:grid-cols-[minmax(0,1fr)_380px]">
           <div className="flex flex-col gap-5">
             <section aria-labelledby="type" className="flex flex-col gap-4 rounded-3xl bg-bg-surface p-5 shadow-elevation-1 md:p-6">
               <h2 id="type" className="text-lg leading-6 font-semibold text-text-primary">
