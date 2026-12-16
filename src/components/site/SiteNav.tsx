@@ -159,6 +159,11 @@ export function SiteNav() {
                   ],
             )}
             <li className="pt-4">
+              <Link href="/check" className="flex h-12 items-center justify-center rounded-full bg-brand-primary text-base leading-6 font-semibold text-white">
+                Start a check
+              </Link>
+            </li>
+            <li className="pt-2">
               <Link href="/sign-in" className="block py-2.5 text-base leading-6 font-medium text-text-primary">
                 Sign in
               </Link>

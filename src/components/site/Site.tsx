@@ -24,6 +24,10 @@ export function SiteHeader() {
   return (
     <header className="relative z-20 mx-auto flex w-full max-w-[1280px] items-center justify-between gap-4 px-5 py-5 md:px-10">
       <Logo />
+      {/* Phones and tablets (Figma 47:285): a short "Start" pill beside the menu button. */}
+      <Link href="/check" className={`${buttonClasses({ size: "md" })} -mr-2 ml-auto lg:hidden`}>
+        Start
+      </Link>
       <SiteNav />
       <div className="hidden items-center gap-3 lg:flex">
         <Link href="/sign-in" className="rounded-full px-3 py-2 text-sm leading-5 font-semibold text-text-primary hover:bg-bg-subtle">
