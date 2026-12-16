@@ -16,9 +16,9 @@ export const OUTCOME_COPY: Record<Outcome, { label: string; headline: string; su
   },
   unverified: {
     label: "Unverified",
-    headline: "We don't have this product on file yet",
-    summary: "We don't have reference packaging or a registry record for this product, so we can't say either way.",
-    nextStep: "Ask the seller for the NAFDAC number and check it, or buy from an authorised pharmacy or store.",
+    headline: "We don't have this product's packaging on file yet",
+    summary: "We don't have reference packaging for this product, so we couldn't compare your photos. Any registration or barcode checks are shown below, but a valid number can be copied.",
+    nextStep: "Check the NAFDAC number on the pack matches the product, or buy from an authorised pharmacy or store.",
   },
   inconclusive: {
     label: "Inconclusive",
@@ -37,18 +37,19 @@ export const OUTCOME_COPY: Record<Outcome, { label: string; headline: string; su
 export const REASON_COPY: Record<OutcomeReason, string> = {
   authority_confirmed_counterfeit: "This batch code is on the authority's counterfeit list.",
   photo_quality_low: "The photos were too blurry or dark to compare reliably.",
-  evidence_mismatch: "At least one sign is clearly different from the genuine packaging.",
+  evidence_mismatch: "At least one sign is clearly different from the genuine packaging, or the NAFDAC number belongs to another product.",
   batch_reported: "Three or more shoppers' reports about this batch have been approved.",
-  no_reference: "No reference packaging and no registry record on file.",
+  no_reference: "No reference packaging on file, so the photos couldn't be compared.",
   evidence_conflict: "Some signs match and others don't.",
-  enough_matches: "Two or more signs match and none are different.",
-  not_enough_evidence: "Not enough signs were visible to compare.",
+  enough_matches: "Two or more packaging signs match and none are different.",
+  not_enough_evidence: "Not enough packaging signs were visible to compare.",
 };
 
 export const CHECK_COPY: Record<EvidenceCheck, { label: string; slotHint: string }> = {
   logo_print: { label: "Logo and print", slotHint: "Front of pack" },
   batch_code: { label: "Batch code", slotHint: "Batch / expiry panel" },
   seal: { label: "Seal", slotHint: "Seal or tamper strip" },
+  registration: { label: "NAFDAC registration", slotHint: "Front of pack" },
   barcode: { label: "Barcode", slotHint: "Barcode" },
 };
 

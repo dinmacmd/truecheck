@@ -22,8 +22,9 @@ export function EvidenceRow({ item, title, href }: { item: EvidenceItem; title?:
       <span className="flex min-w-0 flex-1 flex-col gap-0.5 text-sm leading-5">
         <span className="font-semibold text-text-primary">{title ?? CHECK_COPY[item.check].label}</span>
         <span className="text-text-secondary">{item.detail}</span>
+        {item.source && <span className="text-xs leading-4 text-text-tertiary">Source: {item.source}</span>}
       </span>
-      <span className={`shrink-0 text-sm leading-5 font-medium ${s.fg}`}>{RESULT_COPY[item.result]}</span>
+      <span className={`shrink-0 text-sm leading-5 font-medium ${s.fg}`}>{item.label ?? RESULT_COPY[item.result]}</span>
     </>
   );
   const cls = "flex items-start gap-4 rounded-xl bg-bg-surface px-4 py-3.5";

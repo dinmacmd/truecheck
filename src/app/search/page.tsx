@@ -6,8 +6,8 @@ import { Button } from "@/components/ui/Button";
 import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { Notice } from "@/components/ui/Notice";
 import { ProductThumb } from "@/components/ui/ProductThumb";
-import { SampleLabel } from "@/components/ui/StatusBadge";
-import { getRepo } from "@/lib/data/repo";
+import { snapshotLabel } from "@/lib/data/greenbook";
+import { getRepo, REGISTRY_CATEGORIES } from "@/lib/data/repo";
 import type { Product } from "@/lib/data/types";
 
 /* Figma: C-D04 · Search by name (61:714, body 61:753). */
@@ -15,11 +15,10 @@ import type { Product } from "@/lib/data/types";
 // Reads request data (search params / database), so it renders per request.
 export const instant = false;
 
-const CATEGORIES: { id: Product["category"] | "all"; label: string }[] = [
+/** Greenbook product classes. The register covers medicines and related products, not cosmetics or food. */
+const CATEGORIES: { id: string; label: string }[] = [
   { id: "all", label: "All categories" },
-  { id: "skincare", label: "Skincare" },
-  { id: "medicine", label: "Medicine" },
-  { id: "food", label: "Food & drinks" },
+  ...REGISTRY_CATEGORIES.map((c) => ({ id: c, label: c === "Herbals and Nutraceuticals" ? "Herbals" : c === "Vaccines and Biologics" ? "Vaccines" : c })),
 ];
 
 const SLOT_COUNT = 4;
@@ -37,19 +36,19 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const cat = CATEGORIES.find((c) => c.id === rawCat)?.id ?? "all";
   const repo = getRepo();
 
-  let found: Product[] | null = null;
+  const category = cat === "all" ? undefined : cat;
+  const browsing = !q;
+  let products: Product[] = [];
   let failed = false;
-  if (q.length >= 2) {
+  const snapshot = await repo.getSnapshot().catch(() => null);
+  if (browsing || q.length >= 2) {
     try {
-      found = await repo.searchProducts(q);
+      products = browsing ? await repo.listRecentProducts({ category, limit: 12 }) : await repo.searchProducts(q, { category });
     } catch {
       failed = true;
     }
   }
-  const browsing = !q;
-  const all = browsing ? await repo.listProducts().catch(() => []) : found ?? [];
-  const products = cat === "all" ? all : all.filter((p) => p.category === cat);
-  const showList = browsing || (found !== null && !failed);
+  const showList = !!snapshot && !failed && (browsing || q.length >= 2);
 
   const chipHref = (id: string) => {
     const params = new URLSearchParams();
@@ -68,13 +67,13 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
       <Form action="/search" role="search" className="mt-6 flex items-center gap-2 rounded-full bg-bg-surface py-1.5 pr-1.5 pl-[18px] shadow-elevation-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-secondary">
         <FigmaIcon name="search-18" size={18} />
         <label htmlFor="q" className="sr-only">
-          Product, brand, barcode or registration number
+          Medicine name, active ingredient, company or NAFDAC number
         </label>
         <input
           id="q"
           name="q"
           defaultValue={q}
-          placeholder="Product, brand or barcode"
+          placeholder="Medicine name, ingredient, company or NAFDAC number"
           minLength={2}
           maxLength={80}
           autoComplete="off"
@@ -111,20 +110,25 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
           </Notice>
         )}
         {q.length === 1 && <p className="text-sm text-text-secondary">Type at least two letters.</p>}
+        {!snapshot && !failed && (
+          <Notice tone="info" title="The NAFDAC register isn't loaded yet">
+            Product search uses a snapshot of the NAFDAC Greenbook, which hasn&apos;t been imported on this server. You can still check a product with photos.
+          </Notice>
+        )}
 
         {showList && (
           <section className="flex flex-col gap-2 rounded-3xl bg-bg-surface p-4 shadow-elevation-1">
             <div className="flex items-center justify-between gap-2 px-2 pt-1 pb-2">
               <h2 className="font-sans text-sm leading-5 font-semibold tracking-normal">
                 {browsing
-                  ? "Products on TrueCheck"
-                  : `${products.length} product${products.length === 1 ? "" : "s"} found`}
+                  ? "Recently approved by NAFDAC"
+                  : `${products.length === 30 ? "30+" : products.length} registered product${products.length === 1 ? "" : "s"} found`}
               </h2>
-              {products.some((p) => p.isDemo) && <SampleLabel>Sample data</SampleLabel>}
+              {snapshot && <p className="text-xs leading-4 text-text-tertiary">Source: {snapshotLabel(snapshot)}</p>}
             </div>
             {products.length === 0 ? (
               <p className="px-2 pb-2 text-sm leading-5 text-text-secondary">
-                {q ? <>No product matches “{q}”{cat !== "all" && " in this category"}.</> : "No products in this category yet."}
+                {q ? <>No registered product matches “{q}”{cat !== "all" && " in this category"}. Products newer than the snapshot won&apos;t appear.</> : "No products in this category."}
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
@@ -136,11 +140,18 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
                         {p.name}
                       </p>
                       <p className="text-sm leading-5 text-text-secondary">
-                        {p.registry ? `${p.registry.holder} · Registration ${p.registry.registrationNumber}` : `${p.brand} · No registry record`}
+                        {[p.registration.strength, p.registration.form].filter(Boolean).join(" · ")}
+                        {p.registration.strength || p.registration.form ? " · " : ""}
+                        {p.brand}
                       </p>
-                      <span className="self-start rounded-full bg-brand-tint px-2.5 py-1 text-xs leading-4 font-medium text-text-brand">{referenceLabel(p)}</span>
+                      <div className="flex flex-wrap gap-2">
+                        <span className="rounded-full bg-bg-surface px-2.5 py-1 font-mono text-xs leading-4 font-medium text-text-primary">
+                          NAFDAC {p.registration.nrn}
+                        </span>
+                        <span className="rounded-full bg-brand-tint px-2.5 py-1 text-xs leading-4 font-medium text-text-brand">{referenceLabel(p)}</span>
+                      </div>
                     </div>
-                    <StartCheckButton productId={p.id} productLabel={`${p.brand} ${p.name}`} label="Check this product" variant="secondary" />
+                    <StartCheckButton productId={p.id} productLabel={p.name} label="Check this product" variant="secondary" />
                   </li>
                 ))}
               </ul>
@@ -154,6 +165,13 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             We may not have reference data for it yet. That alone doesn&apos;t mean it&apos;s fake. You can still check it with photos, and we&apos;ll read the batch code and seal.
           </p>
           <StartCheckButton productId={null} label="Check with photos" />
+          <p className="text-sm leading-5 text-text-secondary">
+            For a medicine,{" "}
+            <Link href="/medsight" className="font-semibold text-text-brand hover:underline">
+              MedSight
+            </Link>{" "}
+            checks its NAFDAC number, expiry date and recalls.
+          </p>
         </section>
       </div>
     </Page>

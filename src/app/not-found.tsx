@@ -1,17 +1,28 @@
 import { Page } from "@/components/layout/AppShell";
+import { SystemState } from "@/components/layout/SystemState";
 import { ButtonLink } from "@/components/ui/Button";
+
+/* Figma: C-D39 · Page not found (74:4636), C-M62 */
 
 export default function NotFound() {
   return (
     <Page narrow>
-      <div className="py-16 text-center">
-        <p className="label-mono text-text-tertiary">404</p>
-        <h1 className="mt-3 text-3xl">We couldn&apos;t find that</h1>
-        <p className="mt-2 text-text-secondary">The link may be wrong, or this result no longer exists.</p>
-        <div className="mt-6">
-          <ButtonLink href="/check">Start a new check</ButtonLink>
-        </div>
-      </div>
+      <SystemState
+        mark="404"
+        title="We can't find that page"
+        actions={
+          <>
+            <ButtonLink href="/app" size="lg">
+              Go to home
+            </ButtonLink>
+            <ButtonLink href="/check" size="lg" variant="secondary">
+              Start a check
+            </ButtonLink>
+          </>
+        }
+      >
+        The link may be old or mistyped, or what it pointed to was removed. Your history and reports are still safe.
+      </SystemState>
     </Page>
   );
 }

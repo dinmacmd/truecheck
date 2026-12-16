@@ -15,8 +15,8 @@ type Method = "photos" | "barcode" | "search" | "receipt";
 
 const CATEGORIES: { id: Category; label: string; icon: FigmaIconName; note?: string; disabled?: boolean }[] = [
   { id: "skincare", label: "Skincare & cosmetics", icon: "logo-mark" },
-  // MedSight (Phase 4) isn't built yet: medicines go through the photo check for now.
-  { id: "medicine", label: "Medicine", icon: "pill-18", note: "MedSight coming soon" },
+  // Medicines are also checked against the NAFDAC register (Greenbook snapshot), from the number on the pack.
+  { id: "medicine", label: "Medicine", icon: "pill-18", note: "Includes NAFDAC register check" },
   { id: "food", label: "Food & drinks", icon: "package" },
   { id: "electronics", label: "Electronics", icon: "smartphone" },
   { id: "fashion", label: "Fashion & accessories", icon: "layers" },
@@ -33,17 +33,19 @@ const METHODS: { id: Method; label: string; note: string; icon: FigmaIconName; c
   { id: "receipt", label: "Add a receipt", note: "Optional. Helps reports.", icon: "file-text-18", cta: "", disabled: true }, // Phase 2
 ];
 
-const PRODUCT_CATEGORY: Record<Product["category"], Category> = { skincare: "skincare", medicine: "medicine", food: "food", agro: "agro" };
+/** Greenbook product class → the tile to preselect. */
+const fromRegistryCategory = (c: string): Category =>
+  /drug|vaccine|herbal/i.test(c) ? "medicine" : "other";
 
 export function StartCheckForm({ product, children }: { product: Pick<Product, "id" | "name" | "brand" | "category"> | null; children?: ReactNode }) {
   const router = useRouter();
-  const [category, setCategory] = useState<Category>(product ? PRODUCT_CATEGORY[product.category] : "skincare");
+  const [category, setCategory] = useState<Category>(product ? fromRegistryCategory(product.category) : "skincare");
   const [method, setMethod] = useState<Method>("photos");
   const current = METHODS.find((m) => m.id === method)!;
 
   function onContinue() {
     if (method === "photos") {
-      draftStore.reset(product?.id ?? null, product ? `${product.brand} ${product.name}` : null);
+      draftStore.reset(product?.id ?? null, product?.name ?? null);
       router.push("/check/photos");
     } else if (method === "barcode") {
       router.push("/scan");
@@ -107,7 +109,7 @@ export function StartCheckForm({ product, children }: { product: Pick<Product, "
       </section>
 
       <div className="flex justify-end gap-3">
-        <Link href="/" className={buttonClasses({ variant: "secondary", size: "lg" })}>
+        <Link href="/app" className={buttonClasses({ variant: "secondary", size: "lg" })}>
           Cancel
         </Link>
         <button type="submit" className={buttonClasses({ variant: "primary", size: "lg" })}>

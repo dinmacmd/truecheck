@@ -9,29 +9,51 @@ export interface ReferenceImage {
   mediaType: "image/jpeg" | "image/png" | "image/webp";
 }
 
-/** Sample registry entry, standing in for a NAFDAC lookup. Always labelled as sample data. */
-export interface RegistryRecord {
-  registrationNumber: string;
-  holder: string;
-  status: "registered" | "expired" | "suspended";
-  /** Batches known to the manufacturer / registry. */
-  knownBatches: string[];
-  /** Batches an authority (manufacturer or NAFDAC) has confirmed as counterfeit. */
-  confirmedCounterfeitBatches: string[];
-  isSample: true;
+/** Which registry snapshot a record came from. Shown next to the data as "Source: … snapshot <date>". */
+export interface RegistrySnapshot {
+  source: "NAFDAC Greenbook";
+  /** ISO date the snapshot was taken, e.g. "2026-12-14". */
+  takenOn: string;
+  /** Number of registrations in the snapshot. */
+  recordCount?: number;
 }
 
+/** A product registration from the NAFDAC Greenbook snapshot. Factual fields only. */
+export interface Registration {
+  /** NAFDAC registration number as listed, e.g. "A4-100160". */
+  nrn: string;
+  greenbookId: number;
+  productName: string;
+  activeIngredient: string | null;
+  /** Greenbook product class, e.g. "Drugs", "Herbals and Nutraceuticals". */
+  category: string | null;
+  form: string | null;
+  route: string | null;
+  strength: string | null;
+  description: string | null;
+  packSize: string | null;
+  /** Registration holder (the Greenbook "applicant"). */
+  holder: string | null;
+  approvalDate: string | null;
+  expiryDate: string | null;
+  /** e.g. "Active", "Ongoing Renewal", "Expired". */
+  status: string | null;
+  snapshot: RegistrySnapshot;
+}
+
+/** A real registered product. Reference packaging photos are added by the team, product by product. */
 export interface Product {
+  /** "gb-<Greenbook product id>". */
   id: string;
   name: string;
+  /** Registration holder, shown as the brand owner. */
   brand: string;
-  category: "skincare" | "medicine" | "food" | "agro";
+  category: string;
+  /** GS1 barcode, if the team has recorded it. The Greenbook does not list barcodes. */
   barcode: string | null;
   packagingNotes: string;
   referenceImages: ReferenceImage[];
-  registry: RegistryRecord | null;
-  /** Seeded demo product, shown with a "Demo data" label. */
-  isDemo: boolean;
+  registration: Registration;
 }
 
 export interface CheckRecord {
@@ -46,9 +68,11 @@ export interface CheckRecord {
   photoQualityOk: boolean;
   photoQualityNote: string;
   approvedReportsForBatch: number;
-  /** Registry/authority data used was seeded sample data. */
-  usedSampleData: boolean;
+  /** Registry data used, e.g. "NAFDAC Greenbook, snapshot 2026-12-14", or null. */
+  registrySource: string | null;
   model: string;
+  /** The signed-in person who ran the check, when they keep a history. */
+  userId: string | null;
 }
 
 export type NewCheckRecord = Omit<CheckRecord, "id" | "createdAt">;
