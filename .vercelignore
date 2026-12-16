@@ -1,0 +1,7 @@
+# Never upload secrets or the NAFDAC snapshots (imported into Supabase, not deployed).
+# Leading slashes: match only at the project root (src/lib/data/ must be uploaded).
+/.env*
+/data/
+/.next/
+/node_modules/
+/public/zxing/
