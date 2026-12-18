@@ -4,13 +4,15 @@ import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
-  extractNrn,
+  cleanProductName,
+  parseNrnInput,
   isDuplicateRecord,
   nrnKey,
   productFromRegistration,
   registrationFromRecord,
   type GreenbookSnapshotFile,
 } from "./greenbook";
+import type { Suggestion } from "../search/suggest.ts";
 import type { CheckRecord, NewCheckRecord, Product, ReferenceImage, Registration, RegistrySnapshot } from "./types";
 
 export interface ProductQuery {
@@ -27,6 +29,8 @@ export interface Repo {
   listRecentProducts(opts?: ProductQuery): Promise<Product[]>;
   /** Name, active ingredient, holder or NAFDAC number. */
   searchProducts(query: string, opts?: ProductQuery): Promise<Product[]>;
+  /** Search-as-you-type: names by prefix and similarity, NAFDAC numbers by prefix. Inputs come from lib/search/suggest. */
+  suggestProducts(input: { name: string; nrnPrefix: string | null; limit: number }): Promise<Suggestion[]>;
   getProduct(id: string): Promise<Product | null>;
   /** Every registration listed under this NAFDAC number (a few numbers appear on more than one record). */
   findRegistrations(nrn: string): Promise<Registration[]>;
@@ -98,7 +102,7 @@ function localProduct(r: Registration): Product {
   const referenceImages = SLOTS.filter((slot) => existsSync(path.join(process.cwd(), "public", "references", id, `${slot}.jpg`))).map(
     (slot): ReferenceImage => ({ slot, src: `/references/${id}/${slot}.jpg`, mediaType: "image/jpeg" }),
   );
-  return productFromRegistration(r, { referenceImages });
+  return productFromRegistration(r, { referenceImages, referenceSource: "truecheck" });
 }
 
 function matches(r: Registration, needle: string, key: string | null) {
@@ -122,7 +126,7 @@ const memoryRepo: Repo = {
     const all = (await localRegistry())?.listed ?? [];
     const needle = normalise(query);
     if (needle.length < 2) return [];
-    const nrn = extractNrn(query);
+    const nrn = parseNrnInput(query);
     const key = nrn ? nrnKey(nrn) : null;
     const hits = all.filter((r) => (!category || r.category === category) && matches(r, needle, key));
     // Exact number first, then names that start with the query.
@@ -131,6 +135,24 @@ const memoryRepo: Repo = {
       .sort((a, b) => rank(a) - rank(b))
       .slice(0, limit)
       .map(localProduct);
+  },
+  async suggestProducts({ name, nrnPrefix, limit }) {
+    const all = (await localRegistry())?.listed ?? [];
+    if (name.length < 2) return [];
+    const score = (r: Registration) => {
+      const n = normalise(r.productName);
+      if (nrnPrefix && nrnKey(r.nrn) === nrnPrefix) return 5;
+      if (nrnPrefix && nrnKey(r.nrn).startsWith(nrnPrefix)) return 4;
+      if (n.startsWith(name)) return 3;
+      if (n.includes(` ${name}`)) return 2;
+      return 0;
+    };
+    return all
+      .map((r) => ({ r, s: score(r) }))
+      .filter((x) => x.s > 0)
+      .sort((a, b) => b.s - a.s || a.r.productName.localeCompare(b.r.productName))
+      .slice(0, limit)
+      .map(({ r }) => ({ id: `gb-${r.greenbookId}`, name: r.productName, nrn: r.nrn, maker: r.holder }));
   },
   async getProduct(id) {
     const m = /^gb-(\d+)$/.exec(id);
@@ -252,21 +274,36 @@ function supabaseRepo(db: SupabaseClient): Repo {
     throw new Error(`Database error (${what}): ${error.message}`);
   };
 
-  let current: Promise<{ id: string; snapshot: RegistrySnapshot } | null> | null = null;
-  const currentSnapshot = () =>
-    (current ??= (async () => {
+  // The current snapshot is cached for a few minutes per server instance. A failed lookup is never cached:
+  // before, one temporary database error was kept for the life of the instance, and search said the
+  // register wasn't loaded until the instance was replaced.
+  const SNAPSHOT_TTL_MS = 5 * 60_000;
+  let current: { at: number; value: Promise<{ id: string; snapshot: RegistrySnapshot } | null> } | null = null;
+  const currentSnapshot = () => {
+    if (current && performance.now() - current.at < SNAPSHOT_TTL_MS) return current.value;
+    const value = (async () => {
       const { data, error } = await db
         .from("registry_snapshots")
         .select("id, source, taken_on, record_count")
         .eq("is_current", true)
         .maybeSingle();
       if (error) fail("getSnapshot", error);
-      if (!data) {
-        current = null; // nothing imported yet: look again next time
-        return null;
-      }
+      if (!data) return null;
       return { id: data.id as string, snapshot: { source: "NAFDAC Greenbook" as const, takenOn: data.taken_on as string, recordCount: data.record_count as number } };
-    })());
+    })();
+    const entry = { at: performance.now(), value }; // a monotonic clock; Date.now() is not allowed while prerendering
+    current = entry;
+    // Forget failures and "nothing imported yet", so the next request asks the database again.
+    value.then(
+      (v) => {
+        if (!v && current === entry) current = null;
+      },
+      () => {
+        if (current === entry) current = null;
+      },
+    );
+    return value;
+  };
 
   /** Adds the team's own barcode, packaging notes and reference photos, where they exist. */
   async function withExtras(rows: RegistrationRow[], snapshot: RegistrySnapshot): Promise<Product[]> {
@@ -284,6 +321,7 @@ function supabaseRepo(db: SupabaseClient): Repo {
       const product = productFromRegistration(toRegistration(row, snapshot), {
         barcode: e?.barcode ?? null,
         referenceImages: (e?.reference_images ?? []).map((i) => ({ slot: i.slot, src: i.src, mediaType: i.media_type })),
+        referenceSource: e?.company_id ? "brand" : "truecheck",
       });
       return e?.packaging_notes ? { ...product, packagingNotes: `${e.packaging_notes} ${product.packagingNotes}`.trim() } : product;
     });
@@ -307,7 +345,7 @@ function supabaseRepo(db: SupabaseClient): Repo {
       const cur = await currentSnapshot();
       const needle = normalise(query).replace(/[%_,()"\\]/g, " ").trim();
       if (!cur || needle.length < 2) return [];
-      const nrn = extractNrn(query);
+      const nrn = parseNrnInput(query);
       const filters = [`search.ilike.%${needle}%`];
       if (nrn) filters.push(`nrn_key.eq.${nrnKey(nrn)}`);
       let q = db
@@ -320,6 +358,17 @@ function supabaseRepo(db: SupabaseClient): Repo {
       const { data, error } = await q.order("approval_date", { ascending: false, nullsFirst: false }).limit(limit);
       if (error) fail("searchProducts", error);
       return withExtras(data as RegistrationRow[], cur.snapshot);
+    },
+    async suggestProducts({ name, nrnPrefix, limit }) {
+      if (name.length < 2) return [];
+      const { data, error } = await db.rpc("suggest_registrations", { name_query: name, nrn_prefix: nrnPrefix, max_results: limit });
+      if (error) fail("suggestProducts", error);
+      return (data as { greenbook_id: number; product_name: string; nrn: string; holder: string | null }[]).map((r) => ({
+        id: `gb-${r.greenbook_id}`,
+        name: cleanProductName(r.product_name),
+        nrn: r.nrn,
+        maker: r.holder,
+      }));
     },
     async getProduct(id) {
       const m = /^gb-(\d+)$/.exec(id);
@@ -408,6 +457,10 @@ export function getRepo(): Repo {
   if (cached) return cached;
   const url = process.env.NEXT_PUBLIC_SUPABASE_URL;
   const key = process.env.SUPABASE_SERVICE_ROLE_KEY;
+  if ((!url || !key) && process.env.VERCEL) {
+    // On Vercel the database must be configured. Say so in the logs instead of quietly running without it.
+    console.error(`[repo] ${!url ? "NEXT_PUBLIC_SUPABASE_URL" : "SUPABASE_SERVICE_ROLE_KEY"} is not set for this ${process.env.VERCEL_ENV ?? "Vercel"} deployment; the registry is unavailable.`);
+  }
   cached =
     url && key
       ? supabaseRepo(createClient(url, key, { auth: { persistSession: false, autoRefreshToken: false } }))

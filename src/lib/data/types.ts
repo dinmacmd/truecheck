@@ -53,6 +53,8 @@ export interface Product {
   barcode: string | null;
   packagingNotes: string;
   referenceImages: ReferenceImage[];
+  /** Who supplied the reference photos: a verified company ("brand") or the TrueCheck team ("truecheck"). */
+  referenceSource?: "brand" | "truecheck";
   registration: Registration;
 }
 

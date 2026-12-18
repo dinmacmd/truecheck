@@ -42,6 +42,72 @@ export function extractNrn(raw: string): string | null {
   return m ? `${m[1]}-${m[2]}` : null;
 }
 
+/* Typed or pasted numbers (search, suggestions, MedSight). Verify's photo reading keeps extractNrn above. */
+
+/** Label words people paste with a number: "NAFDAC Reg. No:", "Registration Number #". */
+const stripNrnLabels = (raw: string) =>
+  raw
+    .toUpperCase()
+    .replace(/\bNAFDAC\b|\bREG(ISTRATION)?\b\.?|\bN[O0]\b\.?|\bNUMBER\b|[:#]/g, " ")
+    .replace(/\s+/g, " ")
+    .trim();
+
+/** The old format NAFDAC still lists for a few products: "4/1/9086". */
+const OLD_NRN = /^(\d{1,2})\s*\/\s*(\d{1,2})\s*\/\s*(\d{3,6})$/;
+
+/**
+ * Reads the letter O as zero, but only inside something shaped like a NAFDAC number ("O2-1234",
+ * "A4-1O23", "4/1/9O86"). Words such as "Ovaltine" are left alone.
+ */
+function zeroForO(text: string): string {
+  const zero = (s: string) => s.replace(/O/g, "0");
+  if (OLD_NRN.test(zero(text)) && /\d/.test(text)) return zero(text);
+  return text
+    .replace(/\b([A-Z0-9]{1,3})(\s*[-–—/ ]\s*)([0-9O]{2,7})([A-Z]?)\b/g, (m, a: string, sep: string, b: string, tail: string) => {
+      const prefix = zero(a);
+      // The prefix must look like a real one (A4, B4, A11, 04, 03…) once O is read as zero.
+      return /\d/.test(m) && /^[A-Z]{0,2}\d{1,2}$/.test(prefix) ? `${prefix}${sep}${zero(b)}${tail}` : m;
+    })
+    .replace(/\b([A-Z][0-9O])([0-9O]{3,7})\b/g, (m, a: string, b: string) => (/\d/.test(m) ? zero(a) + zero(b) : m));
+}
+
+/**
+ * A NAFDAC number from text a person typed or pasted: label words are ignored, spaces, dashes and case
+ * don't matter, the letter O counts as zero inside a number, and the old "4/1/9086" format is kept whole.
+ * Leading zeros are never dropped ("02-1234" stays "02-1234").
+ */
+export function parseNrnInput(raw: string): string | null {
+  const text = zeroForO(stripNrnLabels(raw));
+  const old = OLD_NRN.exec(text);
+  if (old) return `${old[1]}/${old[2]}/${old[3]}`;
+  // Started in the old "4/1/…" shape but incomplete: don't misread it as a modern number ("1-90").
+  if (/^\d{1,2}\s*\/\s*\d{1,2}\s*\//.test(text)) return null;
+  return extractNrn(text);
+}
+
+/** True when the input is nothing but a NAFDAC number, labels aside ("NAFDAC Reg. No: 02-1234", "O2-1234"). */
+export function isOnlyNrn(raw: string): boolean {
+  const nrn = parseNrnInput(raw);
+  return !!nrn && nrnKey(nrn) === nrnKey(zeroForO(stripNrnLabels(raw)));
+}
+
+/** For search-as-you-type: the NAFDAC number typed so far, as a lookup key ("a4 12" → "A412", "O2" → "02"), or null. */
+export function nrnInputPrefix(raw: string): string | null {
+  const full = parseNrnInput(raw);
+  if (full) return nrnKey(full);
+  const text = stripNrnLabels(raw);
+  // Part of the old format: "4/1", "4/1/90".
+  const old = /^([0-9O]{1,2})\s*\/\s*([0-9O]{0,2})\s*\/?\s*([0-9O]*)$/.exec(text);
+  if (old && /\d/.test(text)) return nrnKey(old[0].replace(/O/g, "0"));
+  // A prefix, maybe with the start of the number: "A4", "O2", "A4-1", "a4 12".
+  const m = /^([A-Z0-9]{1,3})(?:\s*[-–—/ .]\s*([0-9O]*))?$/.exec(text);
+  if (!m) return null;
+  const prefix = m[1].replace(/O/g, "0");
+  if (!/^[A-Z]{0,2}\d{1,2}$/.test(prefix)) return null;
+  const key = nrnKey(prefix + (m[2] ?? "").replace(/O/g, "0"));
+  return key.length >= 2 ? key : null;
+}
+
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
 /** "2026-12-14" → "14 Dec 2026" (no time zone maths, so it reads the same everywhere). */
@@ -99,9 +165,10 @@ export function packagingNotes(r: Registration): string {
 
 export function productFromRegistration(
   registration: Registration,
-  extras: { referenceImages?: ReferenceImage[]; barcode?: string | null } = {},
+  extras: { referenceImages?: ReferenceImage[]; barcode?: string | null; referenceSource?: Product["referenceSource"] } = {},
 ): Product {
   return {
+    ...(extras.referenceImages?.length && extras.referenceSource ? { referenceSource: extras.referenceSource } : {}),
     id: productId(registration.greenbookId),
     name: registration.productName,
     brand: registration.holder ?? "Unknown holder",

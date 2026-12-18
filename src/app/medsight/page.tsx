@@ -2,12 +2,13 @@ import { CalendarClock, ChevronRight, FileCheck2, Pill, Search, ShieldAlert } fr
 import type { Metadata } from "next";
 import Link from "next/link";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Suspense } from "react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
 import { Page } from "@/components/layout/AppShell";
 import { Notice } from "@/components/ui/Notice";
 import { formatAlertDate, listAlerts } from "@/lib/data/alerts";
-import { extractNrn, nrnKey, snapshotLabel } from "@/lib/data/greenbook";
+import { isOnlyNrn, parseNrnInput, snapshotLabel } from "@/lib/data/greenbook";
 import { getRepo } from "@/lib/data/repo";
 import { PackScanner } from "./PackScanner";
 
@@ -112,9 +113,11 @@ async function Results({ searchParams }: { searchParams: PageProps<"/medsight">[
   const raw = (await searchParams).q;
   const q = typeof raw === "string" ? raw.trim().slice(0, 80) : "";
   if (!q) return null;
-  // A NAFDAC number goes straight to the details step.
-  const nrn = extractNrn(q);
-  if (nrn && nrnKey(nrn) === nrnKey(q)) redirect(`/medsight/confirm?nrn=${encodeURIComponent(nrn)}`);
+  // Look up only for a real visit, never in a background prerender, where Next.js cuts database calls off.
+  await connection();
+  // A NAFDAC number, typed or pasted with its label, goes straight to the details step.
+  const nrn = parseNrnInput(q);
+  if (nrn && isOnlyNrn(q)) redirect(`/medsight/confirm?nrn=${encodeURIComponent(nrn)}`);
   const repo = getRepo();
   let products;
   try {

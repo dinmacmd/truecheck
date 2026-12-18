@@ -10,7 +10,7 @@ import { BackLink } from "@/components/layout/AppShell";
 import { buttonClasses } from "@/components/ui/Button";
 import { Notice } from "@/components/ui/Notice";
 import { alertSourceLabel, findAlertsFor, formatAlertDate, type Alert } from "@/lib/data/alerts";
-import { extractNrn, formatIsoDate, isDuplicateRecord, snapshotLabel } from "@/lib/data/greenbook";
+import { formatIsoDate, parseNrnInput, isDuplicateRecord, snapshotLabel } from "@/lib/data/greenbook";
 import { getRepo } from "@/lib/data/repo";
 import type { Registration } from "@/lib/data/types";
 import { decideMedsight, expiryState, type MedOutcome } from "@/lib/domain/medsight";
@@ -51,7 +51,7 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
   const sp = await searchParams;
   const rawNrn = one(sp.nrn);
   if (!rawNrn) redirect("/medsight");
-  const nrn = extractNrn(rawNrn) ?? rawNrn.toUpperCase();
+  const nrn = parseNrnInput(rawNrn) ?? rawNrn.toUpperCase();
   const batch = one(sp.batch).replace(/[^A-Za-z0-9\-/ .]/g, "") || null;
   const expiryParam = one(sp.expiry) || null;
   await connection(); // "today" is the request's date
