@@ -2,6 +2,7 @@ import { ArrowRight, Check, Search } from "lucide-react";
 import Link from "next/link";
 import type { ReactNode } from "react";
 import { Logo } from "@/components/layout/AppShell";
+import { SearchCombobox } from "@/components/search/SearchCombobox";
 import { buttonClasses } from "@/components/ui/Button";
 import { SiteNav } from "./SiteNav";
 
@@ -108,19 +109,17 @@ export function CheckSearchBar({ variant = "light", id = "hero-search" }: { vari
     <form
       action="/search"
       role="search"
-      className="flex w-full max-w-[520px] flex-col gap-2 rounded-[28px] bg-bg-surface p-2 shadow-elevation-2 sm:h-[60px] sm:flex-row sm:items-center sm:rounded-full sm:pl-5"
+      className="relative z-10 flex w-full max-w-[520px] flex-col gap-2 rounded-[28px] bg-bg-surface p-2 shadow-elevation-2 sm:h-[60px] sm:flex-row sm:items-center sm:rounded-full sm:pl-5"
     >
-      <div className="flex h-12 min-w-0 items-center gap-2 px-3 sm:h-auto sm:flex-1 sm:px-0">
+      {/* Suggestions open under this row on phones (above the buttons, clear of the keyboard) and under the whole bar from 640px. */}
+      <div className="relative flex h-12 min-w-0 items-center gap-2 px-3 sm:static sm:h-auto sm:flex-1 sm:px-0">
         <Search size={18} aria-hidden className="shrink-0 text-text-tertiary" />
         <label htmlFor={id} className="sr-only">
           Product name or NAFDAC number
         </label>
-        <input
+        <SearchCombobox
           id={id}
-          name="q"
-          type="search"
           required
-          maxLength={80}
           placeholder="Product name or NAFDAC no."
           className="w-full min-w-0 flex-1 bg-transparent text-base leading-6 text-text-primary outline-none placeholder:text-text-tertiary"
         />

@@ -2,13 +2,16 @@ import Form from "next/form";
 import Link from "next/link";
 import { Page, PageTitle } from "@/components/layout/AppShell";
 import { StartCheckButton } from "@/components/check/StartCheckButton";
-import { Button } from "@/components/ui/Button";
+import { Button, buttonClasses } from "@/components/ui/Button";
 import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { Notice } from "@/components/ui/Notice";
-import { ProductThumb } from "@/components/ui/ProductThumb";
+import { RotateCw } from "lucide-react";
+import { SearchCombobox } from "@/components/search/SearchCombobox";
+import { ProductPhoto } from "@/components/ui/ProductPhoto";
 import { snapshotLabel } from "@/lib/data/greenbook";
 import { getRepo, REGISTRY_CATEGORIES } from "@/lib/data/repo";
-import type { Product } from "@/lib/data/types";
+import type { Product, RegistrySnapshot } from "@/lib/data/types";
+import { isSearchDisabled, NO_MATCH_MESSAGE, SEARCH_DISABLED_MESSAGE } from "@/lib/search/suggest";
 
 /* Figma: C-D04 · Search by name (61:714, body 61:753). */
 
@@ -30,6 +33,14 @@ function referenceLabel(p: Product) {
   return "No reference packaging";
 }
 
+function chipHrefFor(q: string, cat: string) {
+  const params = new URLSearchParams();
+  if (q) params.set("q", q);
+  if (cat !== "all") params.set("cat", cat);
+  const s = params.toString();
+  return s ? `/search?${s}` : "/search";
+}
+
 export default async function SearchPage({ searchParams }: PageProps<"/search">) {
   const { q: rawQ, cat: rawCat } = await searchParams;
   const q = typeof rawQ === "string" ? rawQ.trim().slice(0, 80) : "";
@@ -38,25 +49,26 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
 
   const category = cat === "all" ? undefined : cat;
   const browsing = !q;
+  // Three outcomes, never mixed up: a list (possibly empty), a temporary failure, or search switched off on purpose.
+  const disabled = isSearchDisabled(process.env);
   let products: Product[] = [];
+  let snapshot: RegistrySnapshot | null = null;
   let failed = false;
-  const snapshot = await repo.getSnapshot().catch(() => null);
-  if (browsing || q.length >= 2) {
+  if (!disabled && (browsing || q.length >= 2)) {
     try {
+      snapshot = await repo.getSnapshot();
+      // On this site the register is always imported, so a missing snapshot is a fault to fix, not a setting.
+      if (!snapshot) throw new Error(`no current registry snapshot (repo: ${repo.kind})`);
       products = browsing ? await repo.listRecentProducts({ category, limit: 12 }) : await repo.searchProducts(q, { category });
-    } catch {
+    } catch (err) {
       failed = true;
+      console.error(`[search] ${browsing ? "browse" : "search"} failed`, err);
     }
   }
   const showList = !!snapshot && !failed && (browsing || q.length >= 2);
+  const retryHref = chipHrefFor(q, cat);
 
-  const chipHref = (id: string) => {
-    const params = new URLSearchParams();
-    if (q) params.set("q", q);
-    if (id !== "all") params.set("cat", id);
-    const s = params.toString();
-    return s ? `/search?${s}` : "/search";
-  };
+  const chipHref = (id: string) => chipHrefFor(q, id);
 
   return (
     <Page>
@@ -64,19 +76,17 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
         Use this when the product isn&apos;t with you. To check a specific item, add photos.
       </PageTitle>
 
-      <Form action="/search" role="search" className="mt-6 flex items-center gap-2 rounded-full bg-bg-surface py-1.5 pr-1.5 pl-[18px] shadow-elevation-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-secondary">
+      <Form action="/search" role="search" className="relative z-10 mt-6 flex items-center gap-2 rounded-full bg-bg-surface py-1.5 pr-1.5 pl-[18px] shadow-elevation-2 focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-brand-secondary">
         <FigmaIcon name="search-18" size={18} />
         <label htmlFor="q" className="sr-only">
           Medicine name, active ingredient, company or NAFDAC number
         </label>
-        <input
+        <SearchCombobox
+          // A new search remounts the field, so it shows the query that was searched.
+          key={q}
           id="q"
-          name="q"
           defaultValue={q}
           placeholder="Medicine name, ingredient, company or NAFDAC number"
-          minLength={2}
-          maxLength={80}
-          autoComplete="off"
           className="h-12 min-w-0 flex-1 bg-transparent text-lg leading-7 text-text-primary outline-none placeholder:text-text-tertiary"
         />
         {cat !== "all" && <input type="hidden" name="cat" value={cat} />}
@@ -105,16 +115,25 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
 
       <div className="mt-6 flex flex-col gap-6" aria-live="polite">
         {failed && (
-          <Notice tone="danger" title="Search isn't working right now">
-            Try again in a moment, or check the product with photos.
+          <Notice
+            tone="danger"
+            title="Couldn't search right now, try again"
+            action={
+              // A full reload, so the search runs again on the server.
+              <a href={retryHref} className={buttonClasses({ variant: "secondary", size: "md" })}>
+                <RotateCw size={16} aria-hidden /> Try again
+              </a>
+            }
+          >
+            This is usually brief. You can also check the product with photos.
           </Notice>
         )}
-        {q.length === 1 && <p className="text-sm text-text-secondary">Type at least two letters.</p>}
-        {!snapshot && !failed && (
-          <Notice tone="info" title="The NAFDAC register isn't loaded yet">
-            Product search uses a snapshot of the NAFDAC Greenbook, which hasn&apos;t been imported on this server. You can still check a product with photos.
+        {disabled && (
+          <Notice tone="info" title={SEARCH_DISABLED_MESSAGE}>
+            You can still check a product with photos.
           </Notice>
         )}
+        {!disabled && q.length === 1 && <p className="text-sm text-text-secondary">Type at least two letters.</p>}
 
         {showList && (
           <section className="flex flex-col gap-2 rounded-3xl bg-bg-surface p-4 shadow-elevation-1">
@@ -128,13 +147,13 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             </div>
             {products.length === 0 ? (
               <p className="px-2 pb-2 text-sm leading-5 text-text-secondary">
-                {q ? <>No registered product matches “{q}”{cat !== "all" && " in this category"}. Products newer than the snapshot won&apos;t appear.</> : "No products in this category."}
+                {q ? <>{NO_MATCH_MESSAGE}{cat !== "all" && " in this category"}. Products registered after the snapshot won&apos;t appear.</> : "No products in this category."}
               </p>
             ) : (
               <ul className="flex flex-col gap-2">
                 {products.map((p) => (
                   <li key={p.id} className="flex flex-wrap items-center gap-4 rounded-[18px] bg-bg-canvas p-3.5">
-                    <ProductThumb size={64} />
+                    <ProductPhoto product={p} size={64} />
                     <div className="flex min-w-48 flex-1 flex-col gap-1">
                       <p className="font-display text-base leading-6 font-medium tracking-[-0.16px] text-text-primary">
                         {p.name}

@@ -67,12 +67,13 @@ npm test                       # unit tests (outcome rules, barcode checks and m
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | Supabase publishable key |
 | `SUPABASE_SERVICE_ROLE_KEY` | Supabase secret key (server only) |
 | `SUPABASE_DB_URL` | Database connection string, only needed to run migrations |
-| `NEXT_PUBLIC_SITE_URL` | Optional. The site's public URL, used in email links. Without it, the request's own address is used |
+| `NEXT_PUBLIC_SITE_URL` | Optional. The site's public URL, used in email links. Without it, the request's own address is used (leave it unset for Vercel Preview) |
+| `TRUECHECK_SEARCH_DISABLED` | Optional. Set to `true` to switch product search off on purpose. Unset or any other value leaves search on |
 
 **Set up the database:**
 
 ```bash
-npx supabase db push --db-url "$SUPABASE_DB_URL"   # apply supabase/migrations/ 0001 to 0005
+npx supabase db push --db-url "$SUPABASE_DB_URL"   # apply supabase/migrations/ 0001 to 0006
 npm run greenbook:fetch        # take the Greenbook snapshot (saved to data/greenbook/, git-ignored)
 npm run greenbook:import       # load it into Supabase
 npm run alerts:fetch           # take the NAFDAC public alerts snapshot (data/nafdac-alerts/, git-ignored)

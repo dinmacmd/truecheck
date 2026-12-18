@@ -99,9 +99,10 @@ export function packagingNotes(r: Registration): string {
 
 export function productFromRegistration(
   registration: Registration,
-  extras: { referenceImages?: ReferenceImage[]; barcode?: string | null } = {},
+  extras: { referenceImages?: ReferenceImage[]; barcode?: string | null; referenceSource?: Product["referenceSource"] } = {},
 ): Product {
   return {
+    ...(extras.referenceImages?.length && extras.referenceSource ? { referenceSource: extras.referenceSource } : {}),
     id: productId(registration.greenbookId),
     name: registration.productName,
     brand: registration.holder ?? "Unknown holder",
