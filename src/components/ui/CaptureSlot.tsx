@@ -2,6 +2,7 @@
 
 import { useId, useRef, useState, type DragEvent, type ReactNode } from "react";
 import type { CapturedPhoto } from "@/lib/check-flow/store";
+import { originalPhotos } from "@/lib/check-flow/originals";
 import { loadImage, measureQuality, renderJpeg } from "@/lib/photo/quality";
 import { FigmaIcon } from "./FigmaIcon";
 
@@ -37,19 +38,27 @@ export function CaptureSlot({ title, hint, required, photo, skipped = false, onS
 
   async function handleFile(file: File | undefined) {
     if (!file) return;
-    if (!file.type.startsWith("image/")) {
+    const heic = /hei[cf]/i.test(file.type) || /\.hei[cf]$/i.test(file.name);
+    if (!file.type.startsWith("image/") && !heic) {
       setError("That file isn't a photo.");
       return;
     }
     setBusy(true);
     setError(null);
     try {
+      // The browser applies the EXIF rotation when it decodes the photo, so everything below is upright.
       const img = await loadImage(file);
       const quality = measureQuality(img);
-      onChange({ dataUrl: renderJpeg(img), quality, acceptedAnyway: false, zoom: 1 });
+      // Keep the full-resolution original in memory: the NAFDAC number and barcode are read from it.
+      const id = originalPhotos.add(file);
+      onChange({ id, dataUrl: renderJpeg(img), quality, acceptedAnyway: false, zoom: 1 });
       onSkip?.(false);
     } catch {
-      setError("We couldn't read that photo. Try taking it again.");
+      setError(
+        heic
+          ? "This browser can't open HEIC photos (the iPhone format). Take the photo here instead, or use Safari on the iPhone, which converts it."
+          : "We couldn't read that photo. Try taking it again.",
+      );
     } finally {
       setBusy(false);
     }

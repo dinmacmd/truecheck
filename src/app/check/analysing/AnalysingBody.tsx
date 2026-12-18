@@ -8,10 +8,12 @@ import { FigmaIcon } from "@/components/ui/FigmaIcon";
 import { Icon } from "@/components/ui/Icon";
 import { Notice } from "@/components/ui/Notice";
 import { ProcessStep, type StepState } from "@/components/ui/ProcessStep";
-import { draftStore, useDraft } from "@/lib/check-flow/store";
+import { originalPhotos } from "@/lib/check-flow/originals";
+import { draftStore, useDraft, type CapturedPhoto, type CheckDraft } from "@/lib/check-flow/store";
 import { SLOTS } from "@/lib/check-flow/slots";
-import { decodeBarcodeFromDataUrl } from "@/lib/photo/barcode";
-import { dataUrlToBase64, loadImage, photoCrop, renderJpeg } from "@/lib/photo/quality";
+import { readProductBarcode } from "@/lib/photo/barcode";
+import { dataUrlToBase64, loadImage, photoCrop, renderTurned, turnedCropSize, type CropRect } from "@/lib/photo/quality";
+import { claudeFitSize, DETAIL_SLOTS, OTHER_MAX_EDGE, QUALITY_STEPS, UPLOAD_BUDGET_B64 } from "@/lib/photo/sizing";
 
 /* Figma: C-D08 · Analysing — Desktop (64:938) */
 
@@ -42,24 +44,16 @@ export function AnalysingBody() {
     abort.current = controller;
     setStatus({ kind: "running", stage: 0 });
     try {
-      const photos = await Promise.all(
-        SLOTS.filter((s) => d.photos[s.id]).map(async (s) => {
-          const p = d.photos[s.id]!;
-          const blob = await (await fetch(p.dataUrl)).blob();
-          const img = await loadImage(blob);
-          const jpeg = renderJpeg(img, photoCrop(p));
-          if (s.id === "front") setPreview(jpeg);
-          return { slot: s.id, mediaType: "image/jpeg" as const, data: dataUrlToBase64(jpeg) };
-        }),
-      );
-      // Read the barcode on the device first (barcode photo, then the others). If it can't, the server reads the digits from the photo.
+      const photos = await preparePhotos(d);
+      const front = photos.find((p) => p.slot === "front");
+      if (front) setPreview(`data:image/jpeg;base64,${front.data}`);
+      // Read the barcode on the device, from the full-resolution photos (barcode photo first), checked with the
+      // GS1 check digit. It is sent as data; if none is found, the server falls back to digits Claude reads.
       let barcode: string | null = null;
       for (const s of [...SLOTS].sort((a, b) => Number(b.id === "barcode") - Number(a.id === "barcode"))) {
         const p = d.photos[s.id];
         if (!p || barcode) continue;
-        barcode = await decodeBarcodeFromDataUrl(p.dataUrl)
-          .then((r) => r.gtin)
-          .catch(() => null);
+        barcode = await readProductBarcode(await sourceBlob(p));
       }
       setStatus({ kind: "running", stage: 2 });
 
@@ -207,6 +201,48 @@ export function AnalysingBody() {
       </div>
     </>
   );
+}
+
+/** The full-resolution original if this tab still has it, otherwise the stored copy (already turned). */
+async function sourceBlob(p: CapturedPhoto): Promise<Blob> {
+  return originalPhotos.get(p.id) ?? (await (await fetch(p.dataUrl)).blob());
+}
+
+type Upload = { slot: string; mediaType: "image/jpeg"; data: string };
+
+/**
+ * Photos as Claude will see them. From the original, rotation applied (EXIF by the browser, then the shopper's
+ * turns), then cropped, then scaled down to Claude's own limit for the photos with small print (never up),
+ * smaller for the rest. JPEG quality steps down only if the request would be too big for the server.
+ */
+async function preparePhotos(d: CheckDraft): Promise<Upload[]> {
+  const jobs: { slot: string; p: CapturedPhoto; crop: CropRect }[] = SLOTS.filter((s) => d.photos[s.id]).map((s) => ({
+    slot: s.id,
+    p: d.photos[s.id]!,
+    crop: photoCrop(d.photos[s.id]!),
+  }));
+  const c = d.closeup;
+  const closeupOf = c ? d.photos[c.slot] : undefined;
+  if (c && closeupOf && (c.photoId ?? null) === (closeupOf.id ?? null)) jobs.push({ slot: "label_closeup", p: closeupOf, crop: c.crop });
+
+  // One at a time, to spare phone memory with 12 MP originals.
+  const sources: { slot: string; img: HTMLImageElement; crop: CropRect; turns: number }[] = [];
+  for (const j of jobs) {
+    const fromOriginal = originalPhotos.get(j.p.id);
+    const img = await loadImage(fromOriginal ?? (await (await fetch(j.p.dataUrl)).blob()));
+    // The stored copy already includes the shopper's turns; the original doesn't.
+    sources.push({ slot: j.slot, img, crop: j.crop, turns: fromOriginal ? (j.p.turns ?? 0) : 0 });
+  }
+  let out: Upload[] = [];
+  for (const quality of QUALITY_STEPS) {
+    out = sources.map((s) => {
+      const px = turnedCropSize(s.img, s.crop, s.turns);
+      const size = DETAIL_SLOTS.has(s.slot) ? claudeFitSize(px.w, px.h) : claudeFitSize(px.w, px.h, OTHER_MAX_EDGE);
+      return { slot: s.slot, mediaType: "image/jpeg" as const, data: dataUrlToBase64(renderTurned(s.img, s.crop, s.turns, size, quality)) };
+    });
+    if (out.reduce((n, u) => n + u.data.length, 0) <= UPLOAD_BUDGET_B64) break;
+  }
+  return out;
 }
 
 /** Figma 64:1002: shown until your own photo is ready. */

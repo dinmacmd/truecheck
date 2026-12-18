@@ -46,6 +46,7 @@ export function SearchCombobox({
   className = "",
   popupClassName = "inset-x-0",
   required = false,
+  onPick,
 }: {
   id: string;
   name?: string;
@@ -55,6 +56,8 @@ export function SearchCombobox({
   /** Position and width of the suggestion list; full width under the positioned parent by default. */
   popupClassName?: string;
   required?: boolean;
+  /** Instead of opening the search page, hand the chosen product to the caller (the field then shows its number). */
+  onPick?: (s: Suggestion) => void;
 }) {
   const router = useRouter();
   const listId = useId();
@@ -105,9 +108,14 @@ export function SearchCombobox({
   }
 
   function choose(s: Suggestion) {
-    setValue(s.name);
     setOpen(false);
     setActive(-1);
+    if (onPick) {
+      setValue(s.nrn);
+      onPick(s);
+      return;
+    }
+    setValue(s.name);
     // The full lookup: the search page with this product's NAFDAC number.
     router.push(`/search?q=${encodeURIComponent(s.nrn)}`);
   }

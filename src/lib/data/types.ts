@@ -78,3 +78,4 @@ export interface CheckRecord {
 }
 
 export type NewCheckRecord = Omit<CheckRecord, "id" | "createdAt">;
+export type CheckUpdate = Pick<CheckRecord, "productId" | "productName" | "outcome" | "reason" | "evidence" | "approvedReportsForBatch">;

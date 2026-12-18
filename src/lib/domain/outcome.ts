@@ -46,6 +46,7 @@ export type OutcomeReason =
   | "evidence_mismatch"
   | "batch_reported"
   | "nafdac_alert"
+  | "number_not_read"
   | "no_reference"
   | "evidence_conflict"
   | "enough_matches"
@@ -70,6 +71,12 @@ export interface OutcomeInput {
    * Either makes the result Suspicious, never "Confirmed counterfeit". Omitted or null: no effect.
    */
   nafdacAlert?: "batch" | "number" | null;
+  /**
+   * Whether we have the pack's NAFDAC number: read from the photos, or typed by the shopper.
+   * false makes the result Inconclusive (never Unverified or Verified): without the number we can't say more.
+   * Omitted: not considered.
+   */
+  numberRead?: boolean;
 }
 
 export interface OutcomeDecision {
@@ -110,6 +117,10 @@ export function decideOutcome(input: OutcomeInput): OutcomeDecision {
   }
   if (input.approvedReportsForBatch >= SUSPICIOUS_REPORT_THRESHOLD) {
     return { ...base, outcome: "suspicious", reason: "batch_reported" };
+  }
+  // We couldn't read the NAFDAC number: say so, rather than "not on file". Clear differences above still count.
+  if (input.numberRead === false) {
+    return { ...base, outcome: "inconclusive", reason: "number_not_read" };
   }
   // Without reference packaging there is nothing to compare the photos with, registered or not.
   if (!input.hasReference) {

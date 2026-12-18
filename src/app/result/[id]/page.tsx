@@ -10,6 +10,7 @@ import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Flag } from "lucide-react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
 import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
+import { NumberNotRead } from "@/components/check/NumberNotRead";
 import { alertSourceLabel, findAlertsByName, findAlertsForPack, formatAlertDate, type Alert } from "@/lib/data/alerts";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
 import { alertNameNeedle, matchAlerts } from "@/lib/domain/alert-match";
@@ -199,6 +200,8 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
           </div>
           <HeroProduct outcome={check.outcome} />
         </section>
+
+        {registration?.label === "Not read" && <NumberNotRead checkId={check.id} />}
 
         <div className="flex flex-col items-start gap-5 lg:flex-row">
           <section aria-labelledby="why" className="flex w-full min-w-0 flex-1 flex-col gap-1 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1 md:p-7">

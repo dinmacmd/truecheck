@@ -4,6 +4,8 @@
  * otherwise zxing-wasm, whose decoder is served from /zxing/ (copied there by `npm install`).
  */
 
+import { gtinCheckDigitOk } from "@/lib/domain/gs1";
+
 // BarcodeDetector is not in TypeScript's DOM lib yet.
 interface BarcodeDetectorLike {
   detect(source: ImageBitmapSource): Promise<{ rawValue: string }[]>;
@@ -68,9 +70,28 @@ export interface DecodeResult {
 }
 
 export async function decodeBarcode(image: Blob): Promise<DecodeResult> {
-  const raw = (await nativeDetect(image)) ?? (await zxingDetect(image));
-  const gtin = raw.map(gtinFromText).find((g): g is string => g !== null) ?? null;
-  return { gtin, raw };
+  const pick = (raw: string[]) => raw.map(gtinFromText).find((g): g is string => g !== null) ?? null;
+  const native = await nativeDetect(image);
+  if (native) {
+    const gtin = pick(native);
+    if (gtin) return { gtin, raw: native };
+  }
+  // The native detector found nothing usable (or isn't there): zxing tries harder, rotations included.
+  const raw = await zxingDetect(image).catch(() => [] as string[]);
+  return { gtin: pick(raw), raw: [...(native ?? []), ...raw] };
+}
+
+/**
+ * The product barcode in a photo, read on the device and passing the GS1 check digit, or null.
+ * Give it the full-resolution original: thin bars are lost when a photo is made smaller.
+ * Stops waiting after `timeoutMs` so a slow phone never holds up the check.
+ */
+export async function readProductBarcode(image: Blob, timeoutMs = 8000): Promise<string | null> {
+  const timeout = new Promise<null>((resolve) => setTimeout(() => resolve(null), timeoutMs));
+  const read = decodeBarcode(image)
+    .then((r) => (r.gtin && gtinCheckDigitOk(r.gtin) ? r.gtin : null))
+    .catch(() => null);
+  return Promise.race([read, timeout]);
 }
 
 /** For photos kept as data URLs in the check draft. */
