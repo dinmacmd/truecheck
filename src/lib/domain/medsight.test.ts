@@ -42,3 +42,13 @@ test("no registration found, lookup down, lapsed, soon, fine", () => {
   assert.equal(decideMedsight({ registryAvailable: true, registrations: reg, expiry: "soon", batch: null, alerts: [] }), "expires_soon");
   assert.equal(decideMedsight({ registryAvailable: true, registrations: reg, expiry: "not_given", batch: null, alerts: [] }), "registered");
 });
+
+test("a number NAFDAC says is fake: warned, with or without a batch; a batch alert still comes first", () => {
+  const fake = [{ kind: "falsified", batchCodes: ["BP5203"] }];
+  const base = { registryAvailable: true, registrations: [], expiry: "not_given" as const, alerts: fake };
+  assert.equal(decideMedsight({ ...base, batch: null, numberFalsified: true }), "number_falsified");
+  assert.equal(decideMedsight({ ...base, batch: "X1", numberFalsified: true }), "number_falsified");
+  assert.equal(decideMedsight({ ...base, batch: "BP5203", numberFalsified: true }), "batch_alert");
+  // Without the flag nothing changes: an unknown number is still "not found".
+  assert.equal(decideMedsight({ ...base, batch: null }), "not_found");
+});

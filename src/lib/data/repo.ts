@@ -12,7 +12,7 @@ import {
   registrationFromRecord,
   type GreenbookSnapshotFile,
 } from "./greenbook";
-import type { Suggestion } from "../search/suggest.ts";
+import { rankSuggestions, type Candidate, type Suggestion } from "../search/suggest.ts";
 import type { CheckRecord, NewCheckRecord, Product, ReferenceImage, Registration, RegistrySnapshot } from "./types";
 
 export interface ProductQuery {
@@ -139,20 +139,14 @@ const memoryRepo: Repo = {
   async suggestProducts({ name, nrnPrefix, limit }) {
     const all = (await localRegistry())?.listed ?? [];
     if (name.length < 2) return [];
-    const score = (r: Registration) => {
-      const n = normalise(r.productName);
-      if (nrnPrefix && nrnKey(r.nrn) === nrnPrefix) return 5;
-      if (nrnPrefix && nrnKey(r.nrn).startsWith(nrnPrefix)) return 4;
-      if (n.startsWith(name)) return 3;
-      if (n.includes(` ${name}`)) return 2;
-      return 0;
-    };
-    return all
-      .map((r) => ({ r, s: score(r) }))
-      .filter((x) => x.s > 0)
-      .sort((a, b) => b.s - a.s || a.r.productName.localeCompare(b.r.productName))
-      .slice(0, limit)
-      .map(({ r }) => ({ id: `gb-${r.greenbookId}`, name: r.productName, nrn: r.nrn, maker: r.holder }));
+    const candidates: Candidate[] = all
+      .filter((r) => {
+        const n = normalise(r.productName);
+        return (nrnPrefix && nrnKey(r.nrn).startsWith(nrnPrefix)) || n.startsWith(name) || [" ", "-", "("].some((sep) => n.includes(sep + name));
+      })
+      .slice(0, 300)
+      .map((r) => ({ id: `gb-${r.greenbookId}`, name: r.productName, nrn: r.nrn, maker: r.holder, ingredient: r.activeIngredient }));
+    return rankSuggestions(name, nrnPrefix, candidates, limit);
   },
   async getProduct(id) {
     const m = /^gb-(\d+)$/.exec(id);
@@ -361,14 +355,25 @@ function supabaseRepo(db: SupabaseClient): Repo {
     },
     async suggestProducts({ name, nrnPrefix, limit }) {
       if (name.length < 2) return [];
+      type Row = { greenbook_id: number; product_name: string; nrn: string; holder: string | null; active_ingredient?: string | null };
+      // Candidates with their ingredient (migration 0007), ranked here. Until 0007 is applied, fall back to
+      // the database's own ranking (0006), so suggestions keep working.
+      const ranked = await db.rpc("suggest_candidates", { name_query: name, nrn_prefix: nrnPrefix, max_results: 200 });
+      const missing = ranked.error?.code === "PGRST202";
+      if (ranked.error && !missing) fail("suggestProducts", ranked.error);
+      if (!missing) {
+        const candidates = (ranked.data as Row[]).map((r) => ({
+          id: `gb-${r.greenbook_id}`,
+          name: cleanProductName(r.product_name),
+          nrn: r.nrn,
+          maker: r.holder,
+          ingredient: r.active_ingredient ?? null,
+        }));
+        return rankSuggestions(name, nrnPrefix, candidates, limit);
+      }
       const { data, error } = await db.rpc("suggest_registrations", { name_query: name, nrn_prefix: nrnPrefix, max_results: limit });
       if (error) fail("suggestProducts", error);
-      return (data as { greenbook_id: number; product_name: string; nrn: string; holder: string | null }[]).map((r) => ({
-        id: `gb-${r.greenbook_id}`,
-        name: cleanProductName(r.product_name),
-        nrn: r.nrn,
-        maker: r.holder,
-      }));
+      return (data as Row[]).map((r) => ({ id: `gb-${r.greenbook_id}`, name: cleanProductName(r.product_name), nrn: r.nrn, maker: r.holder }));
     },
     async getProduct(id) {
       const m = /^gb-(\d+)$/.exec(id);

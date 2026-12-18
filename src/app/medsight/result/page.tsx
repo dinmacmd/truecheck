@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
 import { Page } from "@/components/layout/AppShell";
 import { BackLink } from "@/components/layout/AppShell";
 import { buttonClasses } from "@/components/ui/Button";
@@ -13,6 +14,7 @@ import { alertSourceLabel, findAlertsFor, formatAlertDate, type Alert } from "@/
 import { formatIsoDate, parseNrnInput, isDuplicateRecord, snapshotLabel } from "@/lib/data/greenbook";
 import { getRepo } from "@/lib/data/repo";
 import type { Registration } from "@/lib/data/types";
+import { matchAlerts } from "@/lib/domain/alert-match";
 import { decideMedsight, expiryState, type MedOutcome } from "@/lib/domain/medsight";
 
 /* Figma: C-D18 · registered (67:2523), C-D19 · recalled (67:2666), C-M25–C-M27 */
@@ -36,6 +38,7 @@ export default function MedSightResultPage({ searchParams }: PageProps<"/medsigh
 
 const VIEW: Record<MedOutcome, { tone: string; icon: ReactNode; headline: string }> = {
   batch_alert: { tone: "bg-danger-bg", icon: <CircleX size={20} aria-hidden className="text-danger-fg" />, headline: "Don't take this. An alert names this batch" },
+  number_falsified: { tone: "bg-danger-bg", icon: <CircleX size={20} aria-hidden className="text-danger-fg" />, headline: "NAFDAC has warned that this number is used on falsified products" },
   expired: { tone: "bg-danger-bg", icon: <CircleX size={20} aria-hidden className="text-danger-fg" />, headline: "This medicine has expired" },
   not_found: { tone: "bg-suspicious-bg", icon: <CircleAlert size={20} aria-hidden className="text-suspicious" />, headline: "We couldn't find this NAFDAC number" },
   lookup_unavailable: { tone: "bg-bg-subtle", icon: <CircleHelp size={20} aria-hidden className="text-unverified" />, headline: "We couldn't reach the registration records" },
@@ -71,7 +74,15 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
   if (registryAvailable && !snapshot) registryAvailable = false;
   const productId = registrations[0] ? `gb-${registrations[0].greenbookId}` : null;
   const alerts: Alert[] = await findAlertsFor({ nrn, batch, productId }).catch(() => []);
-  const outcome = decideMedsight({ registryAvailable, registrations, expiry: expiry.state, batch, alerts });
+  // A NAFDAC alert says the number itself is fake (e.g. 02-3457): any pack carrying it is a warning sign.
+  const fakeNumberAlert = matchAlerts({
+    numbers: [nrn],
+    batch,
+    productName: null,
+    notInRegister: registryAvailable && !registrations.length ? [nrn] : [],
+    alerts: alerts.filter((a) => a.source === "nafdac"),
+  }).falsifiedNumber[0];
+  const outcome = decideMedsight({ registryAvailable, registrations, expiry: expiry.state, batch, alerts, numberFalsified: !!fakeNumberAlert });
   const view = VIEW[outcome];
   const reg = registrations[0];
   const batchKey = batch?.toUpperCase().replace(/\s+/g, "") ?? null;
@@ -81,6 +92,9 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
 
   const summary: Record<MedOutcome, string> = {
     batch_alert: namedAlert ? `${namedAlert.title}. Keep the pack and read the alert for what to do.` : "Read the alert below for what to do.",
+    number_falsified: fakeNumberAlert
+      ? `${fakeNumberAlert.title} (${formatAlertDate(fakeNumberAlert.publishedAt)}). ${nrn} isn't in NAFDAC's register. Don't take a medicine with this number until a pharmacist has checked it.`
+      : "",
     expired: `The pack says it expired at the end of ${expiryText}. It may not work as it should, or could be unsafe.`,
     not_found: `${nrn} isn't in our copy of the NAFDAC Greenbook. Check you typed it exactly as printed. If it's right, the medicine may not be registered: don't take it until a pharmacist has checked it.`,
     lookup_unavailable: "The registration lookup isn't responding right now. Everything else we could check is below.",
@@ -114,8 +128,8 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
     },
     {
       label: "Recalls and alerts",
-      state: namedAlert ? "bad" : alerts.length ? "warn" : "ok",
-      detail: namedAlert ? "An alert names your batch" : alerts.length ? `${alerts.length} alert${alerts.length === 1 ? "" : "s"} about this medicine${batch ? ", none naming your batch" : ""}` : "None we know of",
+      state: namedAlert || fakeNumberAlert ? "bad" : alerts.length ? "warn" : "ok",
+      detail: namedAlert ? "An alert names your batch" : fakeNumberAlert ? "NAFDAC says this number is fake" : alerts.length ? `${alerts.length} alert${alerts.length === 1 ? "" : "s"} about this medicine${batch ? ", none naming your batch" : ""}` : "None we know of",
     },
   ];
 
@@ -174,6 +188,11 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
               <ExternalLink size={14} aria-hidden /> Check on NAFDAC&apos;s Greenbook website<span className="sr-only"> (opens in a new tab)</span>
             </a>
           )}
+          {outcome === "not_found" && (
+            <div className="mt-3">
+              <NafdacPortalHandoff nrn={nrn} />
+            </div>
+          )}
         </section>
 
         <aside className="flex flex-col gap-4">
@@ -230,7 +249,12 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
               </ul>
             </section>
           )}
-          {(outcome === "expired" || outcome === "batch_alert") && (
+          {fakeNumberAlert?.link && outcome === "number_falsified" && (
+            <a href={fakeNumberAlert.link} target="_blank" rel="noopener noreferrer" className="inline-flex items-center gap-1.5 self-start text-sm leading-5 font-semibold text-text-brand hover:underline">
+              <ExternalLink size={14} aria-hidden /> Read NAFDAC&apos;s notice<span className="sr-only"> (opens in a new tab)</span>
+            </a>
+          )}
+          {(outcome === "expired" || outcome === "batch_alert" || outcome === "number_falsified") && (
             <Notice tone="danger" title="What to do">
               Don&apos;t take it, even if it looks fine. Return it to a pharmacy, which can dispose of it safely. If you bought it recently, report the seller.
             </Notice>

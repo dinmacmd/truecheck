@@ -5,13 +5,14 @@
  * Kept free of imports so it can be unit-tested with `node --test` directly.
  */
 
-export const EVIDENCE_CHECKS = ["logo_print", "batch_code", "seal", "registration", "barcode"] as const;
+export const EVIDENCE_CHECKS = ["logo_print", "batch_code", "seal", "registration", "barcode", "nafdac_alert"] as const;
 export type EvidenceCheck = (typeof EVIDENCE_CHECKS)[number];
 
 /**
  * The photo comparison is the main evidence: only these checks can add up to "Verified".
  * "registration" (NAFDAC Greenbook lookup) and "barcode" (GS1 number checks) are supporting checks,
  * because a valid registration number or barcode can be copied onto a fake pack.
+ * "nafdac_alert" records a NAFDAC alert that names this pack; it is evidence, the rule below uses OutcomeInput.nafdacAlert.
  */
 export const PHOTO_CHECKS = ["logo_print", "batch_code", "seal"] as const satisfies readonly EvidenceCheck[];
 export const isPhotoCheck = (check: EvidenceCheck) => (PHOTO_CHECKS as readonly string[]).includes(check);
@@ -44,6 +45,7 @@ export type OutcomeReason =
   | "photo_quality_low"
   | "evidence_mismatch"
   | "batch_reported"
+  | "nafdac_alert"
   | "no_reference"
   | "evidence_conflict"
   | "enough_matches"
@@ -61,6 +63,13 @@ export interface OutcomeInput {
    * Set only from a manufacturer / NAFDAC record. The AI can never set this.
    */
   authorityConfirmedCounterfeit: boolean;
+  /**
+   * A NAFDAC alert bears on this pack (worked out by matchAlerts, from NAFDAC's own notices):
+   *   "batch":  a serious alert names both the pack's NAFDAC number and its batch
+   *   "number": an alert says the NAFDAC number itself is fake or doesn't belong to the product
+   * Either makes the result Suspicious, never "Confirmed counterfeit". Omitted or null: no effect.
+   */
+  nafdacAlert?: "batch" | "number" | null;
 }
 
 export interface OutcomeDecision {
@@ -87,6 +96,10 @@ export function decideOutcome(input: OutcomeInput): OutcomeDecision {
   // Only an authority record can say "confirmed counterfeit".
   if (input.authorityConfirmedCounterfeit) {
     return { ...base, outcome: "confirmed_counterfeit", reason: "authority_confirmed_counterfeit" };
+  }
+  // NAFDAC's own alert names this pack. That doesn't depend on how good the photos are.
+  if (input.nafdacAlert) {
+    return { ...base, outcome: "suspicious", reason: "nafdac_alert" };
   }
   // Bad photos: we can't trust any comparison, mismatches included.
   if (!input.photoQualityOk) {

@@ -9,8 +9,10 @@ import { Notice } from "@/components/ui/Notice";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Flag } from "lucide-react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
-import { alertSourceLabel, findAlertsFor, formatAlertDate } from "@/lib/data/alerts";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
+import { alertSourceLabel, findAlertsByName, findAlertsForPack, formatAlertDate, type Alert } from "@/lib/data/alerts";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
+import { alertNameNeedle, matchAlerts } from "@/lib/domain/alert-match";
 import { OUTCOME_COPY, REASON_COPY } from "@/lib/domain/copy";
 import { isPhotoCheck, type Outcome } from "@/lib/domain/outcome";
 
@@ -111,7 +113,30 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
   const check = await repo.getCheck(id);
   if (!check) notFound();
   const product = check.productId ? await repo.getProduct(check.productId) : null;
-  const alerts = await findAlertsFor({ nrn: product?.registration.nrn ?? null, batch: check.batchCode, productId: check.productId });
+  // The number read from the pack wasn't in the register: offer NAFDAC's portal. Display only; the outcome is unchanged.
+  const registration = check.evidence.find((e) => e.check === "registration");
+  const unfoundNrn = registration?.label === "Not in snapshot" ? (/We couldn't find (.+?) in our snapshot/.exec(registration.detail)?.[1] ?? null) : null;
+  // Alerts are extra information: if a lookup fails, the result still shows (and the server logs it).
+  const failed = (err: unknown): Alert[] => {
+    console.error("[result] alert lookup failed", err);
+    return [];
+  };
+  const needle = product ? alertNameNeedle(product.name) : null;
+  const [alerts, byName] = await Promise.all([
+    findAlertsForPack({ nrns: [product?.registration.nrn, unfoundNrn], batch: check.batchCode, productId: check.productId }).catch(failed),
+    needle ? findAlertsByName(needle).catch(failed) : Promise.resolve([] as Alert[]),
+  ]);
+  // NAFDAC alerts about this product (by number or name) that don't name this pack's batch: the shopper compares the
+  // batch with the alert. The outcome stays as it is; alerts that changed it are already in the evidence.
+  const toCompare = matchAlerts({
+    numbers: [product?.registration.nrn, unfoundNrn],
+    batch: check.batchCode,
+    productName: product?.name ?? null,
+    notInRegister: [],
+    alerts: [...alerts, ...byName.filter((a) => !alerts.some((b) => b.id === a.id))].filter((a) => a.source === "nafdac"),
+  }).toCompare;
+  const alertItem = check.evidence.find((e) => e.check === "nafdac_alert");
+  const decidedByAlert = !!alertItem;
 
   const copy = OUTCOME_COPY[check.outcome];
   const view = VIEW[check.outcome];
@@ -194,6 +219,17 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
             <p className="px-4 pb-2 text-sm leading-5 text-text-secondary">
               <span className="font-medium text-text-primary">Rule applied:</span> {REASON_COPY[check.reason]}
             </p>
+            {alertItem?.link && (
+              <a
+                href={alertItem.link.href}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="mx-4 mb-2 inline-flex items-center gap-1.5 self-start text-sm leading-5 font-semibold text-text-brand underline underline-offset-2"
+              >
+                {alertItem.link.label}
+                <span className="sr-only"> (opens in a new tab)</span>
+              </a>
+            )}
             <ul className="flex flex-col">
               {check.evidence.map((item) => (
                 <li key={item.check}>
@@ -231,6 +267,34 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
             <Notice tone={view.notice.tone} title={view.notice.title}>
               {view.notice.body}
             </Notice>
+
+            {toCompare.length > 0 && !decidedByAlert && (
+              <Notice
+                tone="warning"
+                title="NAFDAC has issued an alert about a product with this name"
+                action={
+                  <ul className="flex flex-col gap-1.5">
+                    {toCompare.slice(0, 2).map((a) => (
+                      <li key={a.id}>
+                        <a
+                          href={a.link ?? `/alerts/${a.id}`}
+                          {...(a.link ? { target: "_blank", rel: "noopener noreferrer" } : {})}
+                          className="text-sm leading-5 font-semibold text-text-brand underline underline-offset-2"
+                        >
+                          {a.link ? "Read NAFDAC's notice" : "Read the alert"}
+                        </a>
+                        <span className="text-xs leading-4 text-text-secondary"> · {formatAlertDate(a.publishedAt)}</span>
+                        {a.batchCodes.length > 0 && <span className="text-xs leading-4 text-text-secondary"> · Batch {a.batchCodes.slice(0, 3).join(", ")}</span>}
+                      </li>
+                    ))}
+                  </ul>
+                }
+              >
+                Compare the batch number with the alert.{check.batchCode ? ` Your batch: ${check.batchCode}.` : ""}
+              </Notice>
+            )}
+
+            {unfoundNrn && <NafdacPortalHandoff nrn={unfoundNrn} />}
 
             {alerts.length > 0 && (
               <section aria-labelledby="alerts-for" className="flex flex-col gap-3 rounded-[24px] bg-bg-surface p-6 shadow-elevation-1">

@@ -9,7 +9,10 @@ import { Notice } from "@/components/ui/Notice";
 import { RotateCw } from "lucide-react";
 import { SearchCombobox } from "@/components/search/SearchCombobox";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
-import { snapshotLabel } from "@/lib/data/greenbook";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
+import { findAlertsFor, formatAlertDate } from "@/lib/data/alerts";
+import { isOnlyNrn, parseNrnInput, snapshotLabel } from "@/lib/data/greenbook";
+import { matchAlerts } from "@/lib/domain/alert-match";
 import { getRepo, REGISTRY_CATEGORIES } from "@/lib/data/repo";
 import type { Product, RegistrySnapshot } from "@/lib/data/types";
 import { isSearchDisabled, NO_MATCH_MESSAGE, SEARCH_DISABLED_MESSAGE } from "@/lib/search/suggest";
@@ -71,6 +74,18 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   }
   const showList = !!snapshot && !failed && (browsing || q.length >= 2);
   const retryHref = chipHrefFor(q, cat);
+  // A full NAFDAC number that isn't in the register: offer NAFDAC's own portal.
+  const unfoundNrn = showList && !browsing && products.length === 0 && isOnlyNrn(q) ? parseNrnInput(q) : null;
+  // …and if a NAFDAC alert says that number is fake, say so. A failed alert lookup just leaves this out.
+  const fakeNumberAlert = unfoundNrn
+    ? matchAlerts({
+        numbers: [unfoundNrn],
+        batch: null,
+        productName: null,
+        notInRegister: [unfoundNrn],
+        alerts: (await findAlertsFor({ nrn: unfoundNrn }).catch((err) => (console.error("[search] alert lookup failed", err), []))).filter((a) => a.source === "nafdac"),
+      }).falsifiedNumber[0]
+    : undefined;
 
   const chipHref = (id: string) => chipHrefFor(q, id);
 
@@ -181,6 +196,24 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             )}
           </section>
         )}
+
+        {fakeNumberAlert && (
+          <Notice
+            tone="danger"
+            title="NAFDAC has warned that this number is used on falsified products"
+            action={
+              fakeNumberAlert.link ? (
+                <a href={fakeNumberAlert.link} target="_blank" rel="noopener noreferrer" className="text-sm leading-5 font-semibold text-text-brand underline underline-offset-2">
+                  Read NAFDAC&apos;s notice<span className="sr-only"> (opens in a new tab)</span>
+                </a>
+              ) : undefined
+            }
+          >
+            {fakeNumberAlert.title} ({formatAlertDate(fakeNumberAlert.publishedAt)}). Don&apos;t take a medicine with {unfoundNrn} on the pack until a pharmacist has checked it.
+          </Notice>
+        )}
+
+        {unfoundNrn && <NafdacPortalHandoff nrn={unfoundNrn} />}
 
         <section className="flex flex-col items-start gap-2.5 rounded-3xl bg-bg-subtle p-6">
           <h2 className="text-base leading-6 tracking-[-0.16px]">Can&apos;t find it?</h2>
