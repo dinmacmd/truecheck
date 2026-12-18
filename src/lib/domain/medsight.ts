@@ -33,6 +33,7 @@ export interface MedAlert {
 
 export type MedOutcome =
   | "batch_alert" // a recall, falsified or counterfeit alert names this batch
+  | "number_falsified" // a NAFDAC alert says this NAFDAC number itself is fake (see matchAlerts)
   | "expired"
   | "not_found"
   | "lookup_unavailable"
@@ -49,10 +50,13 @@ export function decideMedsight(input: {
   expiry: ExpiryState;
   batch: string | null;
   alerts: MedAlert[];
+  /** A NAFDAC alert says the number itself is fake or doesn't belong to the product. Omitted: false. */
+  numberFalsified?: boolean;
 }): MedOutcome {
   const batch = input.batch ? input.batch.toUpperCase().replace(/\s+/g, "") : null;
   const batchNamed = !!batch && input.alerts.some((a) => SERIOUS.has(a.kind) && a.batchCodes.includes(batch));
   if (batchNamed) return "batch_alert";
+  if (input.numberFalsified) return "number_falsified";
   if (input.expiry === "expired") return "expired";
   if (!input.registryAvailable) return "lookup_unavailable";
   if (!input.registrations.length) return "not_found";
