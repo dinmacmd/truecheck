@@ -1,5 +1,6 @@
 import Form from "next/form";
 import Link from "next/link";
+import { connection } from "next/server";
 import { Page, PageTitle } from "@/components/layout/AppShell";
 import { StartCheckButton } from "@/components/check/StartCheckButton";
 import { Button, buttonClasses } from "@/components/ui/Button";
@@ -51,6 +52,9 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   const browsing = !q;
   // Three outcomes, never mixed up: a list (possibly empty), a temporary failure, or search switched off on purpose.
   const disabled = isSearchDisabled(process.env);
+  // Search only for a real visit. In a background prerender (link prefetching), Next.js cuts off database
+  // calls when the prerender ends; caught here, that looked like a failed search ("not available").
+  await connection();
   let products: Product[] = [];
   let snapshot: RegistrySnapshot | null = null;
   let failed = false;
