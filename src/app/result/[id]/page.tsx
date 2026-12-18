@@ -9,6 +9,7 @@ import { Notice } from "@/components/ui/Notice";
 import { StatusBadge } from "@/components/ui/StatusBadge";
 import { Flag } from "lucide-react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
 import { alertSourceLabel, findAlertsFor, formatAlertDate } from "@/lib/data/alerts";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
 import { OUTCOME_COPY, REASON_COPY } from "@/lib/domain/copy";
@@ -111,7 +112,14 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
   const check = await repo.getCheck(id);
   if (!check) notFound();
   const product = check.productId ? await repo.getProduct(check.productId) : null;
-  const alerts = await findAlertsFor({ nrn: product?.registration.nrn ?? null, batch: check.batchCode, productId: check.productId });
+  // Alerts are extra information: if the lookup fails, the result still shows (and the server logs it).
+  const alerts = await findAlertsFor({ nrn: product?.registration.nrn ?? null, batch: check.batchCode, productId: check.productId }).catch((err) => {
+    console.error("[result] alert lookup failed", err);
+    return [];
+  });
+  // The number read from the pack wasn't in the register: offer NAFDAC's portal. Display only; the outcome is unchanged.
+  const registration = check.evidence.find((e) => e.check === "registration");
+  const unfoundNrn = registration?.label === "Not in snapshot" ? (/We couldn't find (.+?) in our snapshot/.exec(registration.detail)?.[1] ?? null) : null;
 
   const copy = OUTCOME_COPY[check.outcome];
   const view = VIEW[check.outcome];
@@ -231,6 +239,8 @@ export default async function ResultPage({ params }: PageProps<"/result/[id]">) 
             <Notice tone={view.notice.tone} title={view.notice.title}>
               {view.notice.body}
             </Notice>
+
+            {unfoundNrn && <NafdacPortalHandoff nrn={unfoundNrn} />}
 
             {alerts.length > 0 && (
               <section aria-labelledby="alerts-for" className="flex flex-col gap-3 rounded-[24px] bg-bg-surface p-6 shadow-elevation-1">

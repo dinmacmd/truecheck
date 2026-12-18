@@ -11,6 +11,7 @@ import {
   nameNeedle,
   NO_MATCH_MESSAGE,
   nrnPrefix,
+  rankSuggestions,
   SEARCH_DISABLED_MESSAGE,
   SEARCH_ERROR_MESSAGE,
   type SuggestDeps,
@@ -166,4 +167,70 @@ test("rate limit: over the limit gets 429 'try again'; other callers and the nex
   t = 1000;
   assert.equal((await handleSuggest("amox", "a", d)).httpStatus, 200);
   assert.equal(d.calls.length, 5);
+});
+
+/* -------------------------------------------------------------- ranking */
+
+const cand = (name: string, nrn: string, ingredient: string | null, i = 0) => ({ id: `gb-${nrn}-${i}`, name, nrn, maker: "Maker", ingredient });
+
+// Names as the register lists them: brands starting with "Para", and generics with Paracetamol as a word.
+const PARA = [
+  cand("Parakris Extra", "A11-100262", "Paracetamol, Caffeine"),
+  cand("Parakris-500", "A4-5653", "Paracetamol"),
+  cand("Paras Syringe", "A3-100932", null),
+  cand("Paratex Syrup", "B4-1594", "Paracetamol"),
+  cand("Paraton Syrup", "A11-100056", "Paracetamol"),
+  cand("Paradana Syrup", "04-8286", "Paracetamol"),
+  cand("Parakris Syrup", "A4-9001", "Paracetamol"),
+  cand("Paratex Tablet", "B4-1595", "Paracetamol"),
+  cand("Parasam Tablets", "A4-9002", "Paracetamol"),
+  cand("Marley Paracetamol Injection", "A4-9003", "Paracetamol"),
+  cand("Rexall Paracetamol", "A4-9004", "Paracetamol"),
+  cand("Dizpharm Paracetamol", "A4-9005", "Paracetamol"),
+  cand("Pinnacle Paracetamol", "A4-9006", "Paracetamol"),
+  cand("Emzor Paramol", "A4-9007", "Paracetamol"), // "paramol" is a brand word, not the ingredient
+];
+
+test("\"para\" puts Paracetamol products in the top 8, ahead of brand names", () => {
+  const top = rankSuggestions("para", null, PARA);
+  assert.equal(top.length, 8);
+  const paracetamol = top.filter((s) => /paracetamol/i.test(s.name));
+  assert.ok(paracetamol.length >= 1, "a Paracetamol product is in the top 8");
+  assert.match(top[0].name, /Paracetamol/);
+  // No more than three for the same word while other matches remain, so brands still show.
+  assert.equal(paracetamol.length, 3);
+  assert.ok(top.some((s) => s.name.startsWith("Parakris")));
+});
+
+test("among names, shorter generic names come first", () => {
+  const top = rankSuggestions("para", null, PARA);
+  assert.deepEqual(top.slice(0, 3).map((s) => s.name), ["Rexall Paracetamol", "Dizpharm Paracetamol", "Pinnacle Paracetamol"]);
+});
+
+test("the typed text as a whole word ranks first", () => {
+  const top = rankSuggestions("ibu", null, [
+    cand("Ibuprofen Tablet", "A4-1", "Ibuprofen"),
+    cand("Ibulife", "A4-2", "Ibuprofen"),
+    cand("Ibu 400", "A4-3", "Ibuprofen"),
+  ]);
+  assert.equal(top[0].name, "Ibu 400");
+  assert.equal(top[1].name, "Ibuprofen Tablet"); // generic before the brand "Ibulife"
+});
+
+test("a fourth match for the same word still beats weaker matches", () => {
+  const top = rankSuggestions("para", null, [
+    ...PARA.filter((c) => /Paracetamol/.test(c.name)), // four generics
+    cand("Ultrapara Gel", "A4-9", null), // only similar
+  ]);
+  assert.equal(top.length, 5);
+  assert.equal(top.at(-1)!.name, "Ultrapara Gel");
+});
+
+test("a typed NAFDAC number still ranks the exact number first, then by prefix", () => {
+  const top = rankSuggestions("a4 12", "A412", [
+    cand("Aminophylline Tablets", "A4-1233", null),
+    cand("Exact Match Product", "A4-12", null),
+    cand("Paracetamol", "A4-9999", "Paracetamol"),
+  ]);
+  assert.deepEqual(top.map((s) => s.name), ["Exact Match Product", "Aminophylline Tablets", "Paracetamol"]);
 });

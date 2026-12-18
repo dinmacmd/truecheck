@@ -9,7 +9,8 @@ import { Notice } from "@/components/ui/Notice";
 import { RotateCw } from "lucide-react";
 import { SearchCombobox } from "@/components/search/SearchCombobox";
 import { ProductPhoto } from "@/components/ui/ProductPhoto";
-import { snapshotLabel } from "@/lib/data/greenbook";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
+import { isOnlyNrn, parseNrnInput, snapshotLabel } from "@/lib/data/greenbook";
 import { getRepo, REGISTRY_CATEGORIES } from "@/lib/data/repo";
 import type { Product, RegistrySnapshot } from "@/lib/data/types";
 import { isSearchDisabled, NO_MATCH_MESSAGE, SEARCH_DISABLED_MESSAGE } from "@/lib/search/suggest";
@@ -71,6 +72,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
   }
   const showList = !!snapshot && !failed && (browsing || q.length >= 2);
   const retryHref = chipHrefFor(q, cat);
+  // A full NAFDAC number that isn't in the register: offer NAFDAC's own portal.
+  const unfoundNrn = showList && !browsing && products.length === 0 && isOnlyNrn(q) ? parseNrnInput(q) : null;
 
   const chipHref = (id: string) => chipHrefFor(q, id);
 
@@ -181,6 +184,8 @@ export default async function SearchPage({ searchParams }: PageProps<"/search">)
             )}
           </section>
         )}
+
+        {unfoundNrn && <NafdacPortalHandoff nrn={unfoundNrn} />}
 
         <section className="flex flex-col items-start gap-2.5 rounded-3xl bg-bg-subtle p-6">
           <h2 className="text-base leading-6 tracking-[-0.16px]">Can&apos;t find it?</h2>

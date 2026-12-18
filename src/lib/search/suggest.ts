@@ -96,6 +96,67 @@ export function highlightNrn(nrn: string, prefix: string | null): Segment[] {
   return [{ text: nrn.slice(0, end), match: true }, ...plain(nrn.slice(end))];
 }
 
+/* ---------------------------------------------------------------- ranking */
+
+/** A possible suggestion, with the active ingredient used for ranking. */
+export interface Candidate extends Suggestion {
+  ingredient: string | null;
+}
+
+const words = (s: string) => nameNeedle(s).split(/[^a-z0-9]+/).filter(Boolean);
+
+/** At most this many suggestions per matched word (e.g. "paracetamol"), while other matches remain. */
+const PER_WORD = 3;
+
+/**
+ * Orders candidates for the suggestion list:
+ *  1. the NAFDAC number typed (exact, then by prefix);
+ *  2. names that start with the text, and names with a word that starts with the text when that word is the
+ *     product's own generic ingredient ("para" → "Marley Paracetamol Injection");
+ *  3. other names with a word starting with the text; 4. similar names.
+ * Within a group: the text as a whole word first, then generic names, then shorter names. No more than
+ * three suggestions share the same matched word, so one generic doesn't fill the list.
+ */
+export function rankSuggestions(name: string, nrnPrefixKey: string | null, candidates: Candidate[], limit = SUGGEST_LIMIT): Suggestion[] {
+  const q = nameNeedle(name);
+  const scored = candidates.map((c, i) => {
+    const key = nrnKey(c.nrn);
+    const n = nameNeedle(c.name);
+    const ws = words(c.name);
+    const matched = ws.find((w) => w.startsWith(q.split(" ")[0] ?? "")) ?? null;
+    const ingredient = new Set(words(c.ingredient ?? ""));
+    const generic = !!matched && ingredient.has(matched);
+    const starts = n.startsWith(q);
+    const wordStart = !!matched && !starts;
+    const tier =
+      nrnPrefixKey && key === nrnPrefixKey ? 5
+      : nrnPrefixKey && key.startsWith(nrnPrefixKey) ? 4
+      : starts || (wordStart && generic) ? 3
+      : wordStart ? 2
+      : 1;
+    const whole = new RegExp(`(^|[^a-z0-9])${q.replace(/[.*+?^${}()|[\]\\]/g, "\\/* ------------------------------------------------------------ rate limiter */")}($|[^a-z0-9])`).test(n);
+    return { c, i, tier, whole, generic, group: tier >= 4 ? key : (matched ?? n) };
+  });
+  scored.sort(
+    (a, b) =>
+      b.tier - a.tier ||
+      Number(b.whole) - Number(a.whole) ||
+      Number(b.generic) - Number(a.generic) ||
+      a.c.name.length - b.c.name.length ||
+      a.c.name.localeCompare(b.c.name) ||
+      a.i - b.i,
+  );
+  // Variety: within a group, a fourth suggestion for the same matched word waits behind the group's others.
+  const perWord = new Map<string, number>();
+  const ranked = scored.map((s, pos) => {
+    const n = (perWord.get(s.group) ?? 0) + 1;
+    perWord.set(s.group, n);
+    return { ...s, pos, held: s.tier < 4 && n > PER_WORD };
+  });
+  ranked.sort((a, b) => b.tier - a.tier || Number(a.held) - Number(b.held) || a.pos - b.pos);
+  return ranked.slice(0, limit).map(({ c }) => ({ id: c.id, name: c.name, nrn: c.nrn, maker: c.maker }));
+}
+
 /* ------------------------------------------------------------ rate limiter */
 
 export interface RateLimiter {

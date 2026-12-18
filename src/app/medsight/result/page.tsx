@@ -5,6 +5,7 @@ import { redirect } from "next/navigation";
 import { connection } from "next/server";
 import { Suspense, type ReactNode } from "react";
 import { AlertKindBadge } from "@/components/alerts/AlertCard";
+import { NafdacPortalHandoff } from "@/components/check/NafdacPortalHandoff";
 import { Page } from "@/components/layout/AppShell";
 import { BackLink } from "@/components/layout/AppShell";
 import { buttonClasses } from "@/components/ui/Button";
@@ -173,6 +174,11 @@ async function Result({ searchParams }: { searchParams: PageProps<"/medsight/res
             <a href={GREENBOOK_URL} target="_blank" rel="noopener noreferrer" className="mt-2 inline-flex items-center gap-1.5 self-start text-sm leading-5 font-semibold text-text-brand hover:underline">
               <ExternalLink size={14} aria-hidden /> Check on NAFDAC&apos;s Greenbook website<span className="sr-only"> (opens in a new tab)</span>
             </a>
+          )}
+          {outcome === "not_found" && (
+            <div className="mt-3">
+              <NafdacPortalHandoff nrn={nrn} />
+            </div>
           )}
         </section>
 
