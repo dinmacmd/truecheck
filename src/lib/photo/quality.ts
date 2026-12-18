@@ -6,6 +6,8 @@
  * and the user can always choose "use anyway" (the server then treats quality as low).
  */
 
+import { cropOnOriginal } from "./sizing";
+
 export interface PhotoQuality {
   blurScore: number;
   brightness: number;
@@ -122,4 +124,34 @@ export async function rotateDataUrl(dataUrl: string, quality = 0.9): Promise<str
 
 export function dataUrlToBase64(dataUrl: string) {
   return dataUrl.slice(dataUrl.indexOf(",") + 1);
+}
+
+/**
+ * Cut `crop` (fractions of the photo as the shopper sees it, after `turns` quarter turns clockwise) from the
+ * full-resolution original and scale it to `size` (output pixels, already in the turned orientation).
+ * Rotation was applied by the browser when the original was decoded (EXIF orientation), so this only adds
+ * the shopper's own turns. Never draws larger than the source.
+ */
+export function renderTurned(img: HTMLImageElement, crop: CropRect, turns: number, size: { w: number; h: number }, quality: number): string {
+  const t = ((turns % 4) + 4) % 4;
+  const c = cropOnOriginal(crop, t);
+  const canvas = document.createElement("canvas");
+  canvas.width = size.w;
+  canvas.height = size.h;
+  const ctx = canvas.getContext("2d")!;
+  ctx.imageSmoothingQuality = "high";
+  ctx.translate(size.w / 2, size.h / 2);
+  ctx.rotate((t * Math.PI) / 2);
+  const dw = t % 2 ? size.h : size.w;
+  const dh = t % 2 ? size.w : size.h;
+  ctx.drawImage(img, c.x * img.naturalWidth, c.y * img.naturalHeight, c.w * img.naturalWidth, c.h * img.naturalHeight, -dw / 2, -dh / 2, dw, dh);
+  return canvas.toDataURL("image/jpeg", quality);
+}
+
+/** Pixel size of `crop` as the shopper sees it (after their quarter turns). */
+export function turnedCropSize(img: HTMLImageElement, crop: CropRect, turns: number): { w: number; h: number } {
+  const c = cropOnOriginal(crop, turns);
+  const w = c.w * img.naturalWidth;
+  const h = c.h * img.naturalHeight;
+  return ((turns % 4) + 4) % 2 ? { w: h, h: w } : { w, h };
 }

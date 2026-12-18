@@ -39,6 +39,7 @@ export const REASON_COPY: Record<OutcomeReason, string> = {
   photo_quality_low: "The photos were too blurry or dark to compare reliably.",
   evidence_mismatch: "At least one sign is clearly different from the genuine packaging, or the NAFDAC number belongs to another product.",
   batch_reported: "Three or more shoppers' reports about this batch have been approved.",
+  number_not_read: "We couldn't read the NAFDAC number on the pack, so we can't say more yet. Type the number or retake the photo closer.",
   nafdac_alert: "A NAFDAC alert names this pack's NAFDAC number and batch, or says the number on it is fake. Only NAFDAC or the manufacturer can confirm a counterfeit.",
   no_reference: "No reference packaging on file, so the photos couldn't be compared.",
   evidence_conflict: "Some signs match and others don't.",

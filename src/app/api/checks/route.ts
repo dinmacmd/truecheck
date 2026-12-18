@@ -1,19 +1,18 @@
 import { z } from "zod";
 import { AnalysisUnavailableError, comparePhotos, loadReferenceBlocks, MODEL } from "@/lib/ai/compare";
-import { extractNrn, productId, snapshotLabel } from "@/lib/data/greenbook";
+import { decideCheck } from "@/lib/check/decide";
+import { extractNrn, snapshotLabel } from "@/lib/data/greenbook";
 import { getProfile, getSessionUser } from "@/lib/auth";
-import { alertSourceLabel, findAlertsForPack, formatAlertDate, type Alert } from "@/lib/data/alerts";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
-import { matchAlerts } from "@/lib/domain/alert-match";
-import { decideOutcome, type EvidenceItem } from "@/lib/domain/outcome";
-import { barcodeEvidence, registrationEvidence } from "@/lib/domain/supporting";
+import { barcodeEvidence } from "@/lib/domain/supporting";
 import { adminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { dispatchWebhooks } from "@/lib/webhooks";
 
 export const maxDuration = 120;
 
-// ~1.5 MB per photo after client-side downscaling; Vercel caps request bodies at 4.5 MB.
-const MAX_B64_LENGTH = 2_000_000;
+// Up to ~2.4 MB per photo (the front photo is sent at Claude's full reading size); Vercel caps request
+// bodies at 4.5 MB, and the app keeps all photos together under that.
+const MAX_B64_LENGTH = 3_200_000;
 
 const Body = z.object({
   productId: z.string().max(100).nullable(),
@@ -35,13 +34,13 @@ const Body = z.object({
   photos: z
     .array(
       z.object({
-        slot: z.enum(["front", "batch_code", "seal", "barcode"]),
+        slot: z.enum(["front", "batch_code", "seal", "barcode", "label_closeup"]),
         mediaType: z.enum(["image/jpeg", "image/png", "image/webp"]),
         data: z.string().min(100).max(MAX_B64_LENGTH).regex(/^[A-Za-z0-9+/=]+$/, "Photo must be base64"),
       }),
     )
     .min(1, "Add at least one photo")
-    .max(4)
+    .max(5)
     .refine((ps) => new Set(ps.map((p) => p.slot)).size === ps.length, "One photo per slot"),
 });
 
@@ -72,54 +71,25 @@ export async function POST(request: Request) {
     const comparison = await comparePhotos({ product: selected, photos: body.photos, references });
 
     // Supporting evidence, worked out by code from what was read off the pack.
-    const snapshot = await repo.getSnapshot();
     const nrnRead = comparison.nafdacNumberRead ? (extractNrn(comparison.nafdacNumberRead) ?? comparison.nafdacNumberRead) : null;
-    const found = nrnRead && snapshot ? await repo.findRegistrations(nrnRead) : [];
-    const registration = registrationEvidence({ selected: selected?.registration ?? null, read: nrnRead, found, snapshot });
     const barcode = barcodeEvidence({
       digits: body.barcode ?? comparison.barcodeDigitsRead,
       readOnDevice: !!body.barcode,
     });
-
-    // No product picked: name the check after the registration printed on the pack, if we found one.
-    const product = selected ?? (found[0] ? await repo.getProduct(productId(found[0].greenbookId)) : null);
-
     const rawBatch = body.batchCode || comparison.batchCodeRead;
     const batch = rawBatch ? normaliseBatch(rawBatch) : null;
-
-    // NAFDAC alerts that name this pack. If the lookup fails the check goes ahead without them.
-    const packNumbers = [nrnRead, selected?.registration.nrn];
-    const packAlerts = await findAlertsForPack({ nrns: packNumbers, batch, productId: product?.id ?? null }).catch((err) => {
-      console.error("[POST /api/checks] alert lookup failed", err);
-      return [];
-    });
-    const alertMatch = matchAlerts({
-      numbers: packNumbers,
-      batch,
-      productName: null,
-      notInRegister: nrnRead && snapshot && found.length === 0 ? [nrnRead] : [],
-      alerts: packAlerts.filter((a) => a.source === "nafdac"),
-    });
-    const nafdacAlert = alertMatch.strong.length ? "batch" : alertMatch.falsifiedNumber.length ? "number" : null;
-    const alertItem = nafdacAlert ? alertEvidence(nafdacAlert, (alertMatch.strong[0] ?? alertMatch.falsifiedNumber[0])!, batch) : null;
-
-    // The alert comes first: when there is one, it is what decided the result.
-    const evidence = [...(alertItem ? [alertItem] : []), ...comparison.evidence, registration, barcode];
-    const [approvedReportsForBatch, confirmedCounterfeit] =
-      product && batch
-        ? await Promise.all([repo.countApprovedReports(product.id, batch), repo.isConfirmedCounterfeit(product.id, batch)])
-        : [0, false];
     const photoQualityOk = comparison.photoQualityOk && !body.clientQualityWarning;
 
-    const decision = decideOutcome({
-      evidence,
+    const { evidence, product, decision, approvedReportsForBatch, snapshot } = await decideCheck({
+      repo,
+      selected,
+      photoEvidence: comparison.evidence,
+      barcodeItem: barcode,
+      nrn: nrnRead,
+      nrnTyped: false,
+      batch,
       hasReference: references.length > 0,
       photoQualityOk,
-      approvedReportsForBatch,
-      // Only a verified manufacturer's confirmation for this exact batch can set this, never the AI.
-      authorityConfirmedCounterfeit: confirmedCounterfeit,
-      // From NAFDAC's own notice, matched by code: makes the result Suspicious, never "Confirmed counterfeit".
-      nafdacAlert,
     });
 
     // Signed-in people who keep a history get the check in History; everyone else stays anonymous.
@@ -158,18 +128,3 @@ export async function POST(request: Request) {
   }
 }
 
-/** The NAFDAC alert as evidence: its title, date and a link to NAFDAC's notice. */
-function alertEvidence(match: "batch" | "number", a: Alert, batch: string | null): EvidenceItem {
-  const date = formatAlertDate(a.publishedAt);
-  return {
-    check: "nafdac_alert",
-    result: "mismatch",
-    label: match === "batch" ? "Batch named" : "Number flagged",
-    detail:
-      match === "batch"
-        ? `NAFDAC's alert "${a.title}" (${date}) names this NAFDAC number and batch ${batch}.`
-        : `NAFDAC has warned that this number is used on falsified products: "${a.title}" (${date}).`,
-    source: `${alertSourceLabel(a)}${a.reference ? `, ${a.reference}` : ""}`,
-    ...(a.link ? { link: { href: a.link, label: "Read NAFDAC's notice" } } : {}),
-  };
-}

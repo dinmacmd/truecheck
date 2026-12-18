@@ -9,8 +9,11 @@ import type { CaptureSlotId, Product } from "@/lib/data/types";
 
 export const MODEL = "claude-opus-5-5";
 
+/** The photo sides, plus a close-up the shopper cropped to the NAFDAC number from one of their photos. */
+export type UploadSlot = CaptureSlotId | "label_closeup";
+
 export interface UserPhoto {
-  slot: CaptureSlotId;
+  slot: UploadSlot;
   mediaType: "image/jpeg" | "image/png" | "image/webp";
   /** base64, no data: prefix */
   data: string;
@@ -54,7 +57,7 @@ Report exactly one evidence item for each of these three checks:
 - seal: tamper seal, shrink-wrap, sticker or blister foil, compared with the reference.
 
 Also transcribe, without judging them:
-- nafdac_number_read: the NAFDAC registration number printed on the pack (often after "NAFDAC Reg. No."), e.g. "A4-1234", or null if you can't read one.
+- nafdac_number_read: the NAFDAC registration number printed on the pack (often after "NAFDAC Reg. No." or "NAFDAC REG. NO."), e.g. "A4-1234" or "A1-3335", or null if you can't read one. It is often in very small print near the manufacturer's address, the ingredients or the barcode, so look at every photo closely, including any close-up. Only give a number you can actually read; never guess missing characters.
 - barcode_digits_read: the digits printed under the barcode, digits only, or null if there is no readable barcode.
 Separate code checks the registration number against the NAFDAC register and the barcode against GS1 rules.
 
@@ -85,7 +88,8 @@ async function loadReference(src: string, mediaType: UserPhoto["mediaType"]): Pr
   }
 }
 
-const SLOT_LABEL: Record<CaptureSlotId, string> = {
+const SLOT_LABEL: Record<UploadSlot, string> = {
+  label_closeup: "close-up the shopper cropped around the NAFDAC number (for reading the small print)",
   front: "front of pack",
   batch_code: "batch code / expiry panel",
   seal: "seal / tamper strip",

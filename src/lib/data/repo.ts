@@ -13,7 +13,7 @@ import {
   type GreenbookSnapshotFile,
 } from "./greenbook";
 import { rankSuggestions, type Candidate, type Suggestion } from "../search/suggest.ts";
-import type { CheckRecord, NewCheckRecord, Product, ReferenceImage, Registration, RegistrySnapshot } from "./types";
+import type { CheckRecord, CheckUpdate, NewCheckRecord, Product, ReferenceImage, Registration, RegistrySnapshot } from "./types";
 
 export interface ProductQuery {
   /** Greenbook product class, e.g. "Drugs". */
@@ -39,6 +39,8 @@ export interface Repo {
   isConfirmedCounterfeit(productId: string, batchCode: string): Promise<boolean>;
   createCheck(record: NewCheckRecord): Promise<CheckRecord>;
   getCheck(id: string): Promise<CheckRecord | null>;
+  /** Re-decided after the shopper typed the NAFDAC number we couldn't read. */
+  updateCheck(id: string, patch: CheckUpdate): Promise<CheckRecord>;
 }
 
 /** Greenbook product classes, in the order the search filter shows them. */
@@ -172,6 +174,13 @@ const memoryRepo: Repo = {
   },
   async getCheck(id) {
     return memory.checks.get(id) ?? null;
+  },
+  async updateCheck(id, patch) {
+    const check = memory.checks.get(id);
+    if (!check) throw new Error(`updateCheck: no check ${id}`);
+    const next = { ...check, ...patch };
+    memory.checks.set(id, next);
+    return next;
   },
 };
 
@@ -451,6 +460,23 @@ function supabaseRepo(db: SupabaseClient): Repo {
       const { data, error } = await db.from("checks").select("*").eq("id", id).maybeSingle();
       if (error) fail("getCheck", error);
       return data ? toCheck(data as CheckRow) : null;
+    },
+    async updateCheck(id, patch) {
+      const { data, error } = await db
+        .from("checks")
+        .update({
+          product_id: patch.productId,
+          product_name: patch.productName,
+          outcome: patch.outcome,
+          reason: patch.reason,
+          evidence: patch.evidence,
+          approved_reports_for_batch: patch.approvedReportsForBatch,
+        })
+        .eq("id", id)
+        .select("*")
+        .single();
+      if (error) fail("updateCheck", error);
+      return toCheck(data as CheckRow);
     },
   };
 }

@@ -9,8 +9,12 @@ import type { CropRect, PhotoQuality } from "@/lib/photo/quality";
  * reloading the tab on low-memory phones) doesn't lose the photos.
  */
 export interface CapturedPhoto {
-  /** Downscaled JPEG data URL (original framing). */
+  /** Identifies the full-resolution original kept in memory (see originals.ts). Older drafts have none. */
+  id?: string;
+  /** Downscaled JPEG data URL (original framing). Used for previews, and for upload if the original is gone. */
   dataUrl: string;
+  /** Quarter turns clockwise the shopper applied on the review screen (dataUrl already includes them). */
+  turns?: number;
   quality: PhotoQuality;
   /** User accepted a photo the browser flagged as blurry/dark. */
   acceptedAnyway: boolean;
@@ -26,6 +30,8 @@ export interface CheckDraft {
   batchCode: string;
   photos: Partial<Record<CaptureSlotId, CapturedPhoto>>;
   cameraPrimerSeen: boolean;
+  /** Optional close-up the shopper cropped around the NAFDAC number, from one of their photos. */
+  closeup?: { slot: CaptureSlotId; photoId: string | null; crop: CropRect } | null;
   /** The check these photos were last sent for. Reports about that check can reuse them. */
   lastCheckId?: string | null;
 }
@@ -73,8 +79,10 @@ export const draftStore = {
       const photos = { ...d.photos };
       if (photo) photos[slot] = photo;
       else delete photos[slot];
+      // A close-up cut from a photo that was replaced no longer matches it.
+      const closeup = d.closeup && d.closeup.slot === slot && d.closeup.photoId !== (photo?.id ?? null) ? null : d.closeup;
       // Changed photos no longer match the check they were sent for.
-      return { photos, lastCheckId: null };
+      return { photos, closeup, lastCheckId: null };
     });
   },
   /** Start a fresh check, optionally for a known product. Keeps the primer flag. */

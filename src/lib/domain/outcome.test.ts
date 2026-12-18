@@ -107,3 +107,34 @@ test("no NAFDAC alert match (null or omitted) leaves every outcome as it was", (
   ];
   for (const input of inputs) assert.deepEqual(decideOutcome({ ...input, nafdacAlert: null }), decideOutcome(input));
 });
+
+test("number not read: Inconclusive, never Unverified", () => {
+  const noRef = decideOutcome({ ...base, hasReference: false, numberRead: false });
+  assert.equal(noRef.outcome, "inconclusive");
+  assert.equal(noRef.reason, "number_not_read");
+  assert.notEqual(noRef.outcome, "unverified");
+});
+
+test("number not read: Inconclusive even when the packaging matches", () => {
+  const d = decideOutcome({ ...base, numberRead: false, evidence: ev("match", "match", "match") });
+  assert.equal(d.outcome, "inconclusive");
+  assert.equal(d.reason, "number_not_read");
+});
+
+test("number not read: clear differences, reports, alerts and authorities still decide first", () => {
+  assert.equal(decideOutcome({ ...base, numberRead: false, evidence: ev("mismatch", "match") }).outcome, "suspicious");
+  assert.equal(decideOutcome({ ...base, numberRead: false, approvedReportsForBatch: 3 }).outcome, "suspicious");
+  assert.equal(decideOutcome({ ...base, numberRead: false, nafdacAlert: "batch" }).outcome, "suspicious");
+  assert.equal(decideOutcome({ ...base, numberRead: false, authorityConfirmedCounterfeit: true }).outcome, "confirmed_counterfeit");
+  assert.equal(decideOutcome({ ...base, numberRead: false, photoQualityOk: false }).reason, "photo_quality_low");
+});
+
+test("number read (or typed): outcomes are as before", () => {
+  const inputs: OutcomeInput[] = [
+    { ...base, hasReference: false },
+    { ...base, evidence: ev("match", "match", "match") },
+    { ...base, evidence: ev("match", "match", "conflict") },
+  ];
+  for (const input of inputs) assert.deepEqual(decideOutcome({ ...input, numberRead: true }), decideOutcome(input));
+  assert.equal(decideOutcome({ ...base, hasReference: false, numberRead: true }).outcome, "unverified");
+});

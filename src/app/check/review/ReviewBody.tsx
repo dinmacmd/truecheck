@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import { PageTitle } from "@/components/layout/PageParts";
+import { CloseupPicker } from "@/components/check/CloseupPicker";
 import { CropEditor } from "@/components/check/CropEditor";
 import { FlowSteps } from "@/components/check/FlowSteps";
 import { buttonClasses } from "@/components/ui/Button";
@@ -46,7 +47,9 @@ export function ReviewBody() {
     setRotating(true);
     try {
       const dataUrl = await rotateDataUrl(photo.dataUrl);
-      draftStore.setPhoto(selected.id, { ...photo, dataUrl, crop: undefined, zoom: 1 });
+      draftStore.setPhoto(selected.id, { ...photo, dataUrl, crop: undefined, zoom: 1, turns: ((photo.turns ?? 0) + 1) % 4 });
+      // A close-up drawn on this photo no longer lines up once it's turned.
+      if (draftStore.get().closeup?.slot === selected.id) draftStore.update({ closeup: null });
     } finally {
       setRotating(false);
     }
@@ -117,6 +120,7 @@ export function ReviewBody() {
           </section>
 
           <aside className="flex w-full flex-col gap-4 lg:w-[340px]">
+            <CloseupPicker />
             <section aria-labelledby="quality-title" className="flex flex-col gap-2 rounded-[24px] bg-bg-surface p-5 shadow-elevation-1">
               <h2 id="quality-title" className="text-base leading-6 tracking-[-0.16px] text-text-primary">
                 Photo check
