@@ -44,6 +44,7 @@ export function SearchCombobox({
   defaultValue = "",
   placeholder,
   className = "",
+  popupClassName = "inset-x-0",
   required = false,
 }: {
   id: string;
@@ -51,6 +52,8 @@ export function SearchCombobox({
   defaultValue?: string;
   placeholder: string;
   className?: string;
+  /** Position and width of the suggestion list; full width under the positioned parent by default. */
+  popupClassName?: string;
   required?: boolean;
 }) {
   const router = useRouter();
@@ -213,7 +216,7 @@ export function SearchCombobox({
         hidden={!showPopup}
         // Keep focus in the field while a suggestion is pressed, so the tap lands on the option.
         onMouseDown={(e) => e.preventDefault()}
-        className="absolute inset-x-0 top-full z-40 mt-2 max-h-[min(70vh,440px)] overflow-y-auto rounded-[20px] bg-bg-surface p-1.5 text-left shadow-elevation-3"
+        className={`absolute top-full z-40 mt-2 ${popupClassName} max-h-[min(70vh,440px)] overflow-y-auto rounded-[20px] bg-bg-surface p-1.5 text-left shadow-elevation-3`}
       >
         <ul id={listId} role="listbox" aria-label="Suggested products" className="flex flex-col">
           {suggestions.map((s, i) => (

@@ -153,3 +153,40 @@
   letter-spacing: 0.4px;
   text-transform: uppercase;
 }
+
+/* Loading state for buttons that navigate (components/ui/NavigationPending.tsx). The label stays in place
+   but is hidden, so the button keeps its size; a spinner in the text colour shows in its centre. */
+.tc-btn[data-pending] {
+  -webkit-text-fill-color: transparent;
+  pointer-events: none;
+  cursor: progress;
+}
+.tc-btn[data-pending]:not(.absolute, .fixed, .sticky) {
+  position: relative;
+}
+.tc-btn[data-pending] > * {
+  visibility: hidden;
+}
+.tc-btn[data-pending]::after {
+  content: "";
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: 1.15em;
+  height: 1.15em;
+  margin: -0.575em 0 0 -0.575em;
+  border: 2px solid currentColor;
+  border-right-color: transparent;
+  border-radius: 9999px;
+  animation: tc-spin 0.7s linear infinite;
+}
+@keyframes tc-spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .tc-btn[data-pending]::after {
+    animation-duration: 2s;
+  }
+}

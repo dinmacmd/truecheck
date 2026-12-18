@@ -24,6 +24,7 @@ export function StartCheckButton({
   const router = useRouter();
   return (
     <Button
+      data-navigates
       size={size}
       variant={variant}
       full={full}

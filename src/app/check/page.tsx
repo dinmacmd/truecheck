@@ -17,7 +17,7 @@ export default async function StartCheckPage({ searchParams }: PageProps<"/check
   return (
     <Page>
       <div className="flex flex-col gap-6 pt-6">
-        <PageTitle back={{ href: "/", label: "Home" }} title="Start a check">
+        <PageTitle back={{ href: "/app", label: "Home" }} title="Start a check">
           Tell us what it is and how you&rsquo;d like to check it. You can change this later.
         </PageTitle>
         <FlowSteps current={1} />

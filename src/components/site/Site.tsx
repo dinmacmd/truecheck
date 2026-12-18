@@ -128,7 +128,7 @@ export function CheckSearchBar({ variant = "light", id = "hero-search" }: { vari
         {variant === "light" && (
           <Link
             href="/check"
-            className="inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand-primary px-5 text-sm leading-5 font-semibold text-white shadow-glow-forest hover:bg-bg-inverse-2 sm:size-11 sm:flex-none sm:bg-bg-subtle sm:px-0 sm:text-text-primary sm:shadow-none sm:hover:bg-border-default"
+            className="tc-btn inline-flex h-12 flex-1 items-center justify-center gap-2 rounded-full bg-brand-primary px-5 text-sm leading-5 font-semibold text-white shadow-glow-forest hover:bg-bg-inverse-2 sm:size-11 sm:flex-none sm:bg-bg-subtle sm:px-0 sm:text-text-primary sm:shadow-none sm:hover:bg-border-default"
           >
             <CameraGlyph />
             <span className="sm:sr-only">Take photos</span>

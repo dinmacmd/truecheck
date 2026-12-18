@@ -20,7 +20,8 @@ const SIZES: Record<Size, string> = {
 
 export function buttonClasses({ variant = "primary", size = "md", full = false }: { variant?: Variant; size?: Size; full?: boolean } = {}) {
   return [
-    "inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition",
+    // tc-btn: shows a spinner while the page it opens loads (components/ui/NavigationPending.tsx).
+    "tc-btn inline-flex items-center justify-center gap-2 rounded-full font-semibold whitespace-nowrap transition",
     "disabled:pointer-events-none disabled:opacity-50",
     VARIANTS[variant],
     SIZES[size],
