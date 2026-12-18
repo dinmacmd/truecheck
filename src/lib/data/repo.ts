@@ -5,7 +5,7 @@ import path from "node:path";
 import { createClient, type SupabaseClient } from "@supabase/supabase-js";
 import {
   cleanProductName,
-  extractNrn,
+  parseNrnInput,
   isDuplicateRecord,
   nrnKey,
   productFromRegistration,
@@ -126,7 +126,7 @@ const memoryRepo: Repo = {
     const all = (await localRegistry())?.listed ?? [];
     const needle = normalise(query);
     if (needle.length < 2) return [];
-    const nrn = extractNrn(query);
+    const nrn = parseNrnInput(query);
     const key = nrn ? nrnKey(nrn) : null;
     const hits = all.filter((r) => (!category || r.category === category) && matches(r, needle, key));
     // Exact number first, then names that start with the query.
@@ -345,7 +345,7 @@ function supabaseRepo(db: SupabaseClient): Repo {
       const cur = await currentSnapshot();
       const needle = normalise(query).replace(/[%_,()"\\]/g, " ").trim();
       if (!cur || needle.length < 2) return [];
-      const nrn = extractNrn(query);
+      const nrn = parseNrnInput(query);
       const filters = [`search.ilike.%${needle}%`];
       if (nrn) filters.push(`nrn_key.eq.${nrnKey(nrn)}`);
       let q = db

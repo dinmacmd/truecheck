@@ -2,7 +2,7 @@
  * Search-as-you-type over the NAFDAC Greenbook: query parsing, highlighting, the rate limiter and the
  * request handler behind /api/search/suggest. No Next.js or database imports, so `npm test` can load it.
  */
-import { nrnKey } from "../data/greenbook.ts";
+import { nrnInputPrefix, nrnKey } from "../data/greenbook.ts";
 
 export const SUGGEST_MIN_CHARS = 2;
 export const SUGGEST_LIMIT = 8;
@@ -40,14 +40,13 @@ export function cleanQuery(raw: string | null | undefined): string {
 }
 
 /**
- * The NAFDAC number prefix to look for, ignoring spaces, dashes and letter case ("a4 12" → "A412"),
- * or null when the text can't be the start of a number (no digit, or other punctuation).
+ * The NAFDAC number prefix to look for, ignoring spaces, dashes and letter case ("a4 12" → "A412"), or null
+ * when the text can't be the start of a number. Uses the same parser as the full search and MedSight, so a
+ * pasted label ("NAFDAC Reg. No: 02-1234") and the letter O for zero ("O2-1234") work here too.
  */
 export function nrnPrefix(query: string): string | null {
-  const q = query.trim();
-  if (!/^[A-Za-z0-9][A-Za-z0-9\s\-–—/.]*$/.test(q)) return null;
-  const key = nrnKey(q);
-  return key.length >= SUGGEST_MIN_CHARS && /\d/.test(key) ? key : null;
+  const key = nrnInputPrefix(query);
+  return key && key.length >= SUGGEST_MIN_CHARS && /\d/.test(key) ? key : null;
 }
 
 /** Text for name matching: lower case, accents removed, LIKE wildcards dropped. */
