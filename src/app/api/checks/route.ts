@@ -2,8 +2,10 @@ import { z } from "zod";
 import { AnalysisUnavailableError, comparePhotos, loadReferenceBlocks, MODEL } from "@/lib/ai/compare";
 import { extractNrn, productId, snapshotLabel } from "@/lib/data/greenbook";
 import { getProfile, getSessionUser } from "@/lib/auth";
+import { alertSourceLabel, findAlertsForPack, formatAlertDate, type Alert } from "@/lib/data/alerts";
 import { getRepo, normaliseBatch } from "@/lib/data/repo";
-import { decideOutcome } from "@/lib/domain/outcome";
+import { matchAlerts } from "@/lib/domain/alert-match";
+import { decideOutcome, type EvidenceItem } from "@/lib/domain/outcome";
 import { barcodeEvidence, registrationEvidence } from "@/lib/domain/supporting";
 import { adminClient, isSupabaseConfigured } from "@/lib/supabase/server";
 import { dispatchWebhooks } from "@/lib/webhooks";
@@ -78,13 +80,31 @@ export async function POST(request: Request) {
       digits: body.barcode ?? comparison.barcodeDigitsRead,
       readOnDevice: !!body.barcode,
     });
-    const evidence = [...comparison.evidence, registration, barcode];
 
     // No product picked: name the check after the registration printed on the pack, if we found one.
     const product = selected ?? (found[0] ? await repo.getProduct(productId(found[0].greenbookId)) : null);
 
     const rawBatch = body.batchCode || comparison.batchCodeRead;
     const batch = rawBatch ? normaliseBatch(rawBatch) : null;
+
+    // NAFDAC alerts that name this pack. If the lookup fails the check goes ahead without them.
+    const packNumbers = [nrnRead, selected?.registration.nrn];
+    const packAlerts = await findAlertsForPack({ nrns: packNumbers, batch, productId: product?.id ?? null }).catch((err) => {
+      console.error("[POST /api/checks] alert lookup failed", err);
+      return [];
+    });
+    const alertMatch = matchAlerts({
+      numbers: packNumbers,
+      batch,
+      productName: null,
+      notInRegister: nrnRead && snapshot && found.length === 0 ? [nrnRead] : [],
+      alerts: packAlerts.filter((a) => a.source === "nafdac"),
+    });
+    const nafdacAlert = alertMatch.strong.length ? "batch" : alertMatch.falsifiedNumber.length ? "number" : null;
+    const alertItem = nafdacAlert ? alertEvidence(nafdacAlert, (alertMatch.strong[0] ?? alertMatch.falsifiedNumber[0])!, batch) : null;
+
+    // The alert comes first: when there is one, it is what decided the result.
+    const evidence = [...(alertItem ? [alertItem] : []), ...comparison.evidence, registration, barcode];
     const [approvedReportsForBatch, confirmedCounterfeit] =
       product && batch
         ? await Promise.all([repo.countApprovedReports(product.id, batch), repo.isConfirmedCounterfeit(product.id, batch)])
@@ -98,6 +118,8 @@ export async function POST(request: Request) {
       approvedReportsForBatch,
       // Only a verified manufacturer's confirmation for this exact batch can set this, never the AI.
       authorityConfirmedCounterfeit: confirmedCounterfeit,
+      // From NAFDAC's own notice, matched by code: makes the result Suspicious, never "Confirmed counterfeit".
+      nafdacAlert,
     });
 
     // Signed-in people who keep a history get the check in History; everyone else stays anonymous.
@@ -134,4 +156,20 @@ export async function POST(request: Request) {
     console.error("[POST /api/checks]", err);
     return problem(500, "lookup_failed", "Something went wrong looking this product up. Your photos weren't saved.");
   }
+}
+
+/** The NAFDAC alert as evidence: its title, date and a link to NAFDAC's notice. */
+function alertEvidence(match: "batch" | "number", a: Alert, batch: string | null): EvidenceItem {
+  const date = formatAlertDate(a.publishedAt);
+  return {
+    check: "nafdac_alert",
+    result: "mismatch",
+    label: match === "batch" ? "Batch named" : "Number flagged",
+    detail:
+      match === "batch"
+        ? `NAFDAC's alert "${a.title}" (${date}) names this NAFDAC number and batch ${batch}.`
+        : `NAFDAC has warned that this number is used on falsified products: "${a.title}" (${date}).`,
+    source: `${alertSourceLabel(a)}${a.reference ? `, ${a.reference}` : ""}`,
+    ...(a.link ? { link: { href: a.link, label: "Read NAFDAC's notice" } } : {}),
+  };
 }

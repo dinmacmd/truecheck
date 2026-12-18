@@ -83,3 +83,27 @@ test("confirmed counterfeit only from authority flag", () => {
   const allMismatch = decideOutcome({ ...base, evidence: ev("mismatch", "mismatch", "mismatch", "mismatch", "mismatch") });
   assert.notEqual(allMismatch.outcome, "confirmed_counterfeit");
 });
+
+test("NAFDAC alert naming the number and batch: suspicious, never confirmed counterfeit", () => {
+  const d = decideOutcome({ ...base, nafdacAlert: "batch", evidence: ev("match", "match", "match", "match", "match") });
+  assert.equal(d.outcome, "suspicious");
+  assert.equal(d.reason, "nafdac_alert");
+  // It applies even when the photos are poor, and doesn't need reference packaging.
+  assert.equal(decideOutcome({ ...base, nafdacAlert: "batch", photoQualityOk: false }).outcome, "suspicious");
+  assert.equal(decideOutcome({ ...base, nafdacAlert: "number", hasReference: false }).outcome, "suspicious");
+});
+
+test("an authority's confirmation still wins over a NAFDAC alert match", () => {
+  const d = decideOutcome({ ...base, nafdacAlert: "batch", authorityConfirmedCounterfeit: true });
+  assert.equal(d.outcome, "confirmed_counterfeit");
+});
+
+test("no NAFDAC alert match (null or omitted) leaves every outcome as it was", () => {
+  const inputs: OutcomeInput[] = [
+    { ...base, evidence: ev("match", "match", "match") },
+    { ...base, hasReference: false },
+    { ...base, photoQualityOk: false },
+    { ...base, evidence: ev("match", "match", "conflict") },
+  ];
+  for (const input of inputs) assert.deepEqual(decideOutcome({ ...input, nafdacAlert: null }), decideOutcome(input));
+});

@@ -42,6 +42,12 @@ function meanings(which: EvidenceCheck, result: EvidenceResult, brand: string): 
         return ["The number wasn't visible or readable in your photos", "The product may be newer than our snapshot of the register"];
     }
   }
+  if (which === "nafdac_alert") {
+    return [
+      "NAFDAC has warned about packs like this one: read the notice to compare it with yours",
+      "A number or batch misread from the photo: compare them with the pack yourself",
+    ];
+  }
   if (which === "barcode") {
     switch (result) {
       case "match":

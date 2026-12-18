@@ -159,6 +159,31 @@ export async function findAlertsFor(opts: { nrn?: string | null; batch?: string 
   return alerts.sort((a, b) => Number(b.batchCodes.includes(batch)) - Number(a.batchCodes.includes(batch)));
 }
 
+/** Alerts for every NAFDAC number on a pack (read off it, or the picked product's), newest first, without repeats. */
+export async function findAlertsForPack(opts: { nrns: (string | null | undefined)[]; batch?: string | null; productId?: string | null }): Promise<Alert[]> {
+  const nrns = [...new Set(opts.nrns.filter((n): n is string => !!n).map(nrnKey))];
+  const lists = await Promise.all(
+    (nrns.length ? nrns : [null]).map((nrn) => findAlertsFor({ nrn, batch: opts.batch, productId: opts.productId })),
+  );
+  const seen = new Set<string>();
+  return lists.flat().filter((a) => !seen.has(a.id) && !!seen.add(a.id));
+}
+
+/**
+ * Alerts whose title names a product with this name ("artemetrin ds", from alertNameNeedle). Only used to
+ * suggest comparing the batch: it never changes a result.
+ */
+export async function findAlertsByName(needle: string): Promise<Alert[]> {
+  "use cache";
+  cacheLife("minutes");
+  cacheTag("alerts");
+  const q = needle.replace(/[%_,()\\]/g, " ").trim().slice(0, 60);
+  if (!isSupabaseConfigured() || q.length < 4) return [];
+  const { data, error } = await publicClient().from("alerts").select(COLUMNS).ilike("title", `%${q.replace(/ +/g, "%")}%`).order("published_at", { ascending: false }).limit(10);
+  if (error) throw new Error(`findAlertsByName: ${error.message}`);
+  return ((data ?? []) as Row[]).map(toAlert);
+}
+
 /** Where "Check yours" goes: MedSight for medicines named by NAFDAC number, otherwise a photo check. */
 export function checkHrefFor(a: Pick<Alert, "source" | "nrnKeys" | "batchCodes">): string {
   if (a.nrnKeys[0]) {
